@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block title %}Disclosure & methodology{% endblock %}
+{% block content %}
+<h1>Disclosure &amp; methodology</h1>
+<div class="callout" style="margin-bottom:16px">{{ ARVIA_DISCLOSURE }}</div>
+<div class="grid cols-2">
+  <div class="card"><h2>What ARVIA is</h2><ul class="list-plain">
+    <li>A cloud-deployable research co-pilot for the research desk of a small or medium financial-services firm.</li>
+    <li>It fuses a 9-model forecasting ensemble, news sentiment and an asset-correlation system into structured briefs: view, confidence, reasoning, risks and mitigation considerations.</li>
+    <li>Every brief is a draft until a second person reviews it (four-eyes rule); every API and brief access is written to an append-only audit log; briefs are segregated per organisation.</li></ul></div>
+  <div class="card"><h2>What ARVIA is not</h2><ul class="list-plain">
+    <li>Not a SEBI-registered Investment Adviser or Research Analyst; it does not issue BUY/SELL/HOLD calls.</li>
+    <li>It does not execute trades, hold client money or claim live clients; all portfolios are paper positions.</li>
+    <li>Coverage is bounded to listed NSE equities in the coverage universe; derivatives, commodities and crypto-assets are out of scope.</li></ul></div>
+</div>
+<div class="card" style="margin-top:16px"><h2>Data &amp; models</h2><div class="note">
+  <p><b>Market data:</b> NSE end-of-day OHLCV and delivery quantity (EOD2 open dataset, derived from NSE bhavcopies, split/bonus adjusted; residual corporate-action gaps are back-adjusted automatically). Optional live bar via Yahoo Finance when reachable.</p>
+  <p><b>Features (70):</b> momentum, moving-average distances, realised/Parkinson/downside volatility, RSI, MACD, Bollinger, ATR, volume and delivery-percentage dynamics, Amihud illiquidity, beta/correlation/relative strength vs NIFTY 50 and sector indices, India VIX, market regime, calendar terms and same-day cross-sectional ranks.</p>
+  <p><b>Models:</b> LSTM, GRU, LSTM-GRU, BiLSTM-Attention, CNN-BiLSTM-Attention, Transformer-TCN, Temporal Fusion Transformer (shared encoder, four heads × three horizons) and LightGBM / XGBoost (four heads per horizon). Ensemble weights ∝ validation AUC above 0.5; probabilities isotonic-calibrated.</p>
+  <p><b>Sentiment:</b> finance lexicon with negation handling (FinBERT optional). Its influence on the fused probability is capped at ±3 percentage points because it has not been validated on the same hold-out.</p>
+  <p><b>Standards referenced:</b> DPDP Act 2023 (data handling), ISO/IEC 27001 principles (access control, segregation), NIST AI RMF (documenting limitations and intended use). These are design references for an academic prototype, not certifications.</p></div></div>
+<form method="post" style="margin-top:16px">{% csrf_token %}
+  {% if user.profile.accepted_disclosure_at %}<p class="small muted">You acknowledged this disclosure on {{ user.profile.accepted_disclosure_at|date:"d M Y H:i" }}.</p>
+  {% else %}<button class="btn" type="submit">I have read and understood this disclosure</button>{% endif %}
+</form>
+{% endblock %}

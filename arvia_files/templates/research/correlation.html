@@ -1,0 +1,66 @@
+{% extends "base.html" %}{% load static %}{% block title %}Correlation map{% endblock %}
+{% block content %}
+<h1>Relational asset-correlation map</h1>
+<p class="lede">How the pilot universe and its sectors move together — the basis for portfolio-level risk framing. Clustering uses López de Prado's correlation distance; weights are Hierarchical Risk Parity (HRP). <b>Stress correlation</b> is measured on days when NIFTY 50 volatility was in the top 20% of its trailing year (vs. the calmest 20%) — diversification tends to weaken exactly when it is needed.</p>
+<div class="card">
+  <div class="form-row">
+    <input class="field" id="syms" style="flex:1;min-width:280px" value="{{ pilot|join:',' }}">
+    <select class="field" id="win"><option value="60">60 days</option><option value="120" selected>120 days</option><option value="250">250 days</option></select>
+    <button class="btn" id="go">Update</button>
+  </div>
+</div>
+<div class="grid cols-4" style="margin-top:16px" id="kpis"></div>
+<div class="grid cols-2" style="margin-top:16px">
+  <div class="card"><h2>Return correlation <span class="muted small" id="asof"></span></h2><div id="heat" style="overflow-x:auto"></div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:10px" class="tiny muted">−1 <div class="legend-bar" style="flex:1"></div> +1</div></div>
+  <div class="card"><h2>Stress-regime correlation (top-20% market volatility)</h2><div id="heat-stress" style="overflow-x:auto"></div></div>
+</div>
+<div class="grid cols-2" style="margin-top:16px">
+  <div class="card"><h2>Risk-parity framing</h2><div style="height:260px"><canvas id="hrp"></canvas></div>
+    <p class="note" style="margin-top:8px">HRP allocates risk across correlation clusters without inverting the covariance matrix. Shown for risk framing only — not a recommended allocation.</p></div>
+  <div class="card"><h2>Sector index correlation</h2><div id="heat-sector" style="overflow-x:auto"></div></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'vendor/chart.umd.min.js' %}"></script>
+<script>
+(() => {
+  A.chartDefaults();
+  let chart;
+  const color = (v) => {
+    if (v == null) return '#111620';
+    const a = Math.min(1, Math.abs(v));
+    return v >= 0 ? `rgba(225,87,79,${0.15 + 0.85 * a})` : `rgba(47,111,219,${0.15 + 0.85 * a})`;
+  };
+  function heat(el, labels, M, cols) {
+    cols = cols || labels;
+    let h = '<table class="heatmap"><tr><th></th>' + cols.map((c) => `<th>${c.replace('NIFTY', '')}</th>`).join('') + '</tr>';
+    labels.forEach((r, i) => {
+      h += `<tr><th class="rowh">${r.replace('NIFTY', 'N.')}</th>` + M[i].map((v, j) =>
+        `<td style="background:${i === j ? '#1C2333' : color(v)}" title="${r} × ${cols[j]}: ${v}">${i === j ? '' : v.toFixed(2)}</td>`).join('') + '</tr>';
+    });
+    A.html(el, h + '</table>');
+  }
+  async function load() {
+    const syms = A.$('#syms').value.replace(/\s/g, '');
+    const d = await A.api(`/api/research/correlation?symbols=${syms}&window=${A.$('#win').value}`);
+    A.$('#asof').textContent = `· ${d.window}d to ${d.asOf}`;
+    A.html('#kpis', `
+      <div class="card"><div class="metric-label">Avg pairwise ρ (${d.window}d)</div><div class="metric-big">${d.avg_corr.toFixed(2)}</div></div>
+      <div class="card"><div class="metric-label">Avg ρ in calm regime</div><div class="metric-big">${d.avg_corr_calm.toFixed(2)}</div></div>
+      <div class="card"><div class="metric-label">Avg ρ in stress regime</div><div class="metric-big ${d.avg_corr_stress > d.avg_corr_calm ? 'down' : ''}">${d.avg_corr_stress != null ? d.avg_corr_stress.toFixed(2) : '—'}</div><div class="tiny muted">${d.stress_days} stress vs ${d.calm_days} calm days (4 yrs)</div></div>
+      <div class="card"><div class="metric-label">Clusters found</div><div class="metric-big">${new Set(Object.values(d.clusters)).size}</div></div>`);
+    heat('#heat', d.symbols, d.matrix);
+    if (d.stress_matrix) heat('#heat-stress', d.symbols, d.stress_matrix);
+    if (d.sector_indices.labels) heat('#heat-sector', d.sector_indices.labels, d.sector_indices.matrix);
+    const w = d.hrp_weights, iv = d.inverse_vol_weights;
+    if (chart) chart.destroy();
+    chart = new Chart(A.$('#hrp'), { type: 'bar', data: { labels: d.symbols, datasets: [
+      { label: 'HRP weight', data: d.symbols.map((s) => 100 * w[s]), backgroundColor: '#D4A017' },
+      { label: 'Inverse-vol weight', data: d.symbols.map((s) => 100 * iv[s]), backgroundColor: '#3FB68B88' }] },
+      options: { maintainAspectRatio: false, scales: { y: { ticks: { callback: (v) => v + '%' } } } } });
+  }
+  A.$('#go').onclick = load; load();
+})();
+</script>
+{% endblock %}

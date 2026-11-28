@@ -1,0 +1,47 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}ARVIA{% endblock %} · ARVIA Research</title>
+  <link rel="icon" href="{% static 'img/favicon.svg' %}">
+  <link rel="stylesheet" href="{% static 'css/arvia.css' %}">
+  <link rel="stylesheet" href="{% static 'css/arvia-django.css' %}">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">A</div>
+      <span class="brand-name display">ARVIA</span>
+      <span class="brand-tag">Research &amp; decision support · not investment advice</span>
+    </div>
+    {% if user.is_authenticated %}
+    <nav class="topnav">
+      <a href="{% url 'dashboard' %}" class="{% if nav == 'dashboard' %}active{% endif %}">Dashboard</a>
+      <a href="{% url 'brief_list' %}" class="{% if nav == 'research' %}active{% endif %}">Research briefs</a>
+      <a href="{% url 'correlation' %}" class="{% if nav == 'correlation' %}active{% endif %}">Correlation map</a>
+      <a href="{% url 'model_lab' %}" class="{% if nav == 'models' %}active{% endif %}">Model lab</a>
+      <a href="{% url 'anchor' %}" class="{% if nav == 'anchor' %}active{% endif %}">Hana anchor</a>
+      <a href="{% url 'tools' %}" class="{% if nav == 'tools' %}active{% endif %}">Client tools</a>
+    </nav>
+    <div class="user-menu">
+      <span class="market-pill"><span class="pulse"></span><span id="asof-pill">NSE EOD</span></span>
+      <span>{{ user.username }}{% if current_org %} · {{ current_org.name }}{% endif %}</span>
+      {% if user.is_staff %}<a class="link-btn" href="{% url 'admin:index' %}" style="text-decoration:none">Admin</a>{% endif %}
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link-btn" type="submit">Log out</button></form>
+    </div>
+    {% endif %}
+  </header>
+  {% block body %}
+  <main class="page">
+    {% if messages %}<ul class="messages">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  {% endblock %}
+  <footer class="disclosure-footer">{{ ARVIA_DISCLOSURE }} <a href="{% url 'disclosure' %}" style="color:var(--accent)">Full disclosure &amp; methodology</a></footer>
+  <script>window.CSRF = "{{ csrf_token }}";</script>
+  <script src="{% static 'js/arvia.js' %}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

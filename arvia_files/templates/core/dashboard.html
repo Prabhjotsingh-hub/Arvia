@@ -1,0 +1,120 @@
+{% extends "base.html" %}{% load static %}
+{% block title %}{{ symbol }} dashboard{% endblock %}
+{% block body %}
+<div class="app-body" id="app" data-symbol="{{ symbol }}">
+  <aside class="rail">
+    <div class="search-container">
+      <input class="search" id="search-input" placeholder="Search NSE coverage universe…" autocomplete="off">
+      <div class="search-dropdown" id="search-dropdown" style="display:none"></div>
+    </div>
+    <div class="rail-label">Watchlist <span class="watchlist-count" id="wl-count">0</span></div>
+    <div id="watchlist"><div class="search-status">Loading…</div></div>
+    <div class="rail-label">Pilot universe</div>
+    <div class="tiny muted" style="padding:0 8px 10px">Bounded 10-company demonstration set (report Table 10) used for briefs and the correlation map.</div>
+    <div id="pilot" style="display:flex;flex-wrap:wrap;gap:6px;padding:0 6px"></div>
+  </aside>
+
+  <main class="main">
+    {% if messages %}<ul class="messages">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+    <div class="disclaimer-strip">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#7A8699" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v5"/><path d="M12 16h.01"/></svg>
+      Model outputs are calibrated statistical estimates for licensed analysts — not ratings, recommendations or advice.
+    </div>
+
+    <div class="main-header">
+      <div>
+        <div class="stock-title display"><span id="q-symbol">{{ symbol }}</span> <span id="q-name" style="color:var(--text-dim);font-size:14px;font-weight:400"></span></div>
+        <div class="stock-sub" id="q-sub">Loading…</div>
+      </div>
+      <div class="stock-price-block">
+        <div class="stock-price mono" id="q-price">—</div>
+        <div class="stock-delta mono" id="q-delta"></div>
+      </div>
+    </div>
+
+    <div class="chart-card">
+      <div class="range-tabs" id="range-tabs">
+        <button class="range-tab" data-r="1M">1M</button><button class="range-tab" data-r="3M">3M</button>
+        <button class="range-tab active" data-r="6M">6M</button><button class="range-tab" data-r="1Y">1Y</button>
+        <button class="range-tab" data-r="3Y">3Y</button><button class="range-tab" data-r="5Y">5Y</button>
+      </div>
+      <div class="chart-wrap" style="height:280px"><canvas id="price-chart"></canvas></div>
+    </div>
+
+    <div class="grid-2" id="stats">
+      <div class="stat-card"><div class="stat-label">52W Range</div><div class="stat-value mono" id="s-range">—</div></div>
+      <div class="stat-card"><div class="stat-label">Volume · Delivery %</div><div class="stat-value mono" id="s-vol">—</div></div>
+      <div class="stat-card"><div class="stat-label">Return 1M · 1Y</div><div class="stat-value mono" id="s-ret">—</div></div>
+      <div class="stat-card"><div class="stat-label">Realised vol (20d, ann.)</div><div class="stat-value mono" id="s-rv">—</div></div>
+    </div>
+
+    <!-- Model analysis: 9 models × 4 heads -->
+    <div class="model-section" id="model-analysis">
+      <div class="section-header">
+        <div class="section-title"><span class="display">Model Analysis</span><span class="section-badge">9 MODELS · 4 HEADS</span>
+          <span id="model-status" class="tiny muted"></span></div>
+        <div class="range-tabs" id="horizon-tabs" style="margin:0">
+          <button class="range-tab" data-h="5">5D</button><button class="range-tab active" data-h="20">20D</button><button class="range-tab" data-h="60">60D</button>
+        </div>
+      </div>
+      <div class="model-pills" id="model-pills" style="margin-bottom:16px"></div>
+      <div class="prediction-grid" id="pred-grid"></div>
+      <div class="comparison-card">
+        <table>
+          <thead><tr><th>Model</th><th class="th-right">Trend</th><th class="th-right">P(up)</th><th class="th-right">Return</th>
+            <th class="th-right">Volatility</th><th class="th-right">Price</th><th class="th-right" title="Directional accuracy on the untouched 2024+ hold-out">Hold-out acc.</th></tr></thead>
+          <tbody id="cmp-body"><tr><td colspan="7" class="muted">Loading forecasts…</td></tr></tbody>
+        </table>
+        <div class="model-disclaimer" id="model-note">Probabilities are isotonic-calibrated on 2023 data. “High conviction” (●) = top 25% most confident calibration-year calls. The production ensemble blends the gradient-boosted models; the deep-learning networks are shown as challengers. Hold-out accuracy is measured on 2024+ data the models never saw.</div>
+      </div>
+    </div>
+
+    <!-- Fused research brief preview -->
+    <div class="card" id="brief-card" style="margin-bottom:24px">
+      <div class="section-header" style="margin-bottom:8px">
+        <div class="section-title"><span class="display">Fused Research View</span><span class="section-badge">FORECAST + SENTIMENT + CORRELATION</span></div>
+        <form method="post" action="{% url 'brief_create' %}" class="form-row">{% csrf_token %}
+          <input type="hidden" name="symbol" value="{{ symbol }}" id="brief-symbol">
+          <input type="hidden" name="horizon" value="20" id="brief-horizon">
+          <button class="btn" type="submit">Save as draft brief →</button>
+        </form>
+      </div>
+      <div id="brief-body" class="muted small">Building brief…</div>
+    </div>
+
+    <div class="holdings-card" id="holdings">
+      <div class="section-header"><div class="holdings-title display">Model Portfolio (paper)</div><span class="tiny muted" id="h-total"></span></div>
+      <table><thead><tr><th>Symbol</th><th class="th-right">Qty</th><th class="th-right">Avg. cost</th><th class="th-right">LTP</th><th class="th-right">P&amp;L</th><th></th></tr></thead>
+        <tbody id="h-body"></tbody></table>
+      <form id="h-form" class="form-row" style="margin-top:12px">
+        <input class="field" name="symbol" placeholder="Symbol" style="width:110px" required>
+        <input class="field" name="quantity" type="number" step="any" min="0" placeholder="Qty" style="width:90px" required>
+        <input class="field" name="avg_cost" type="number" step="any" min="0" placeholder="Avg cost" style="width:110px" required>
+        <button class="btn ghost" type="submit">Add</button>
+      </form>
+    </div>
+  </main>
+
+  <aside class="news">
+    <div class="anchor-card" id="news-anchor">
+      <div class="anchor-header"><div class="anchor-title"><span class="display">Hana · Market Close</span></div>
+        <div class="on-air"><span class="on-air-dot"></span>ON AIR</div></div>
+      <div class="anchor-figure"><div class="anchor-silhouette"></div></div>
+      <div class="anchor-body">
+        <div class="anchor-timestamp mono" id="anchor-ts">—</div>
+        <div class="anchor-script" id="anchor-script"><p class="muted">Loading market brief…</p></div>
+      </div>
+      <div class="anchor-tickerbar"><div class="ticker-track" id="ticker"></div></div>
+    </div>
+    <a class="btn anchor-cta" href="{% url 'anchor' %}?symbol={{ symbol }}">Ask Hana about <span id="cta-sym">{{ symbol }}</span> →</a>
+    <div class="news-label">Watchlist moves</div>
+    <div id="briefs"></div>
+    <div class="news-label">Headlines &amp; sentiment · <span id="news-sym">{{ symbol }}</span></div>
+    <div id="headlines" class="small muted">Loading…</div>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'vendor/chart.umd.min.js' %}"></script>
+<script src="{% static 'js/dashboard.js' %}"></script>
+{% endblock %}

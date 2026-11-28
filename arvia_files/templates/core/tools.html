@@ -1,0 +1,64 @@
+{% extends "base.html" %}{% load static %}{% block title %}Client-education tools{% endblock %}
+{% block content %}
+<h1>Client-education tools</h1>
+<p class="lede">Utilities analysts can walk end-clients through: a plain-English metric decoder, a scam/hype detector for tips clients forward, a fee-leak finder, an inflation-aware goal simulator and a panic-sell circuit breaker backed by real NIFTY 50 recovery history. Educational only.</p>
+<div class="tools-view" data-symbol="{{ symbol }}" id="tools">
+  <div class="decoder-section">
+    <div class="section-header"><div class="section-title"><span class="display">Plain-English Decoder</span><span class="section-badge">CLIENT EXPLAINER</span></div>
+      <div class="form-row"><input class="field" id="dec-sym" value="{{ symbol }}" style="width:130px"><button class="btn ghost" id="dec-go">Decode</button></div></div>
+    <div class="decoder-health-banner" id="dec-banner"></div>
+    <div class="decoder-grid" id="dec-grid"></div>
+  </div>
+
+  <div class="tools-divider"><div class="tools-divider-line"></div><span class="tools-divider-label">SCAM GUARD</span><div class="tools-divider-line"></div></div>
+  <div class="truth-section">
+    <div class="section-header"><div class="section-title"><span class="display">Truth Detector</span><span class="section-badge" style="background:var(--loss);color:#fff">SCAM GUARD</span></div></div>
+    <p class="truth-subtitle">Paste a stock tip, WhatsApp forward or FinFluencer post. It is scanned for red flags, hype patterns and unrealistic claims, and scored for financial-sentiment tone.</p>
+    <div class="truth-samples" id="truth-samples"></div>
+    <div class="truth-input-wrap"><textarea class="truth-textarea" id="truth-text" placeholder="Paste text here…"></textarea>
+      <div class="truth-input-actions"><span class="truth-char-count" id="truth-count">0 chars</span>
+        <button class="truth-clear-btn" id="truth-clear">Clear</button><button class="truth-analyze-btn" id="truth-go">Analyse</button></div></div>
+    <div id="truth-results"></div>
+  </div>
+
+  <div class="tools-divider"><div class="tools-divider-line"></div><span class="tools-divider-label">WEALTH PROTECTION</span><div class="tools-divider-line"></div></div>
+  <div class="leak-section">
+    <div class="section-header"><div class="section-title"><span class="display">Pocket-Leak Hunter</span><span class="section-badge">FEE AUDIT</span></div></div>
+    <p class="leak-subtitle">Finds unused subscriptions, regular-plan mutual-fund commission drag and avoidable bank fees in a sample client profile.</p>
+    <div class="leak-profiles-grid" id="leak-profiles"></div>
+    <div id="leak-results"></div>
+  </div>
+
+  <div class="tools-divider"><div class="tools-divider-line"></div><span class="tools-divider-label">GOAL PLANNING</span><div class="tools-divider-line"></div></div>
+  <div class="goal-section">
+    <div class="section-header"><div class="section-title"><span class="display">Real-Inflation Goal Simulator</span><span class="section-badge">SIP PLANNER</span></div></div>
+    <p class="goal-subtitle">Shows a monthly SIP's nominal growth, its <em>real</em> purchasing power, and the inflated cost of the goal.</p>
+    <div class="goal-presets" id="goal-presets"></div>
+    <div class="goal-controls">
+      <div class="goal-control-card"><div class="goal-control-label">Goal cost today</div><div class="goal-control-value mono" id="g-cost-v"></div><input type="range" class="goal-slider" id="g-cost" min="100000" max="50000000" step="50000" value="5000000"></div>
+      <div class="goal-control-card"><div class="goal-control-label">Years</div><div class="goal-control-value mono" id="g-years-v"></div><input type="range" class="goal-slider" id="g-years" min="1" max="35" value="10"></div>
+      <div class="goal-control-card"><div class="goal-control-label">Monthly SIP</div><div class="goal-control-value mono" id="g-sip-v"></div><input type="range" class="goal-slider" id="g-sip" min="1000" max="200000" step="1000" value="25000"></div>
+      <div class="goal-control-card"><div class="goal-control-label">Inflation</div><div class="goal-rate-pills" id="g-infl"></div></div>
+    </div>
+    <div class="goal-invest-options" id="g-invest" style="margin:14px 0"></div>
+    <div class="goal-chart-card"><div class="goal-chart-wrap" style="height:280px"><canvas id="g-chart"></canvas></div></div>
+    <div class="goal-outcome-grid" id="g-out"></div>
+    <p class="goal-disclaimer">Assumed annual returns are long-run illustrative figures, not forecasts. Equity returns vary widely year to year.</p>
+  </div>
+
+  <div class="tools-divider"><div class="tools-divider-line"></div><span class="tools-divider-label">EMOTIONAL GUARDRAILS</span><div class="tools-divider-line"></div></div>
+  <div class="breaker-section">
+    <div class="section-header"><div class="section-title"><span class="display">Panic-Sell Circuit Breaker</span><span class="section-badge">COOL-DOWN</span></div></div>
+    <p class="breaker-subtitle">Before a client panic-sells a paper position, enforce a 30-second cool-down and show how every NIFTY 50 drawdown deeper than 10% since 2012 actually played out (computed from index data).</p>
+    <div class="breaker-scenarios-grid" id="br-holdings"></div>
+    <div id="br-modal"></div>
+    <div class="breaker-history-section"><div class="breaker-history-label">NIFTY 50 drawdowns &gt; 10% (real data)</div>
+      <div class="breaker-history-table"><table><thead><tr><th>Peak</th><th>Trough</th><th class="th-right">Drop</th><th class="th-right">Trading days trough → new high</th></tr></thead><tbody id="br-hist"></tbody></table></div>
+      <div class="breaker-history-avg tiny muted" id="br-avg"></div></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'vendor/chart.umd.min.js' %}"></script>
+<script src="{% static 'js/tools.js' %}"></script>
+{% endblock %}

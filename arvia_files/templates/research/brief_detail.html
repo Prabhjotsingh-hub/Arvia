@@ -1,0 +1,61 @@
+{% extends "base.html" %}{% load humanize %}{% block title %}{{ b.symbol }} brief{% endblock %}
+{% block content %}
+<p class="small"><a href="{% url 'brief_list' %}" style="color:var(--accent)">← All briefs</a></p>
+<h1>{{ b.company }} <span class="muted mono" style="font-size:16px">{{ b.symbol }} · {{ b.sector }}</span></h1>
+<p class="lede">{{ b.horizon }}-trading-day research brief · data as of {{ b.as_of }} (close ₹{{ b.last_close|floatformat:2|intcomma }}) · generated {{ b.created_at|date:"d M Y H:i" }} by {{ b.created_by }} · model {{ b.model_version }}</p>
+
+<div class="card">
+  <div class="brief-hero">
+    <div>
+      <div class="metric-label">Directional view</div>
+      <div class="view-badge {{ b.view }}">{{ b.get_view_display }}</div>
+      <div class="conf-meter"><span style="width:{{ b.confidence }}%"></span></div>
+      <div class="small muted">Confidence {{ b.confidence|floatformat:1 }}% (calibrated P(higher close) = {% widthratio b.probability_up 1 100 %}%) · {{ b.model_agreement|floatformat:0 }}% model agreement · {% if b.high_conviction %}<span class="hc-tag">HIGH CONVICTION</span>{% else %}<span class="lc-tag">low conviction</span>{% endif %}</div>
+      <p style="margin-top:12px;line-height:1.7;font-size:14px">{{ b.summary }}</p>
+    </div>
+    <dl class="kv">
+      <dt>Central estimate</dt><dd>₹{{ b.reference_price|floatformat:2|intcomma }}</dd>
+      <dt>80% range</dt><dd>₹{{ b.range_low|floatformat:0|intcomma }} – ₹{{ b.range_high|floatformat:0|intcomma }}</dd>
+      <dt>Expected return</dt><dd class="{% if b.expected_return >= 0 %}up{% else %}down{% endif %}">{{ b.expected_return|floatformat:2 }}%</dd>
+      <dt>Expected volatility</dt><dd>{{ b.expected_volatility|floatformat:1 }}%</dd>
+      <dt>Sentiment</dt><dd>{{ b.signals.sentiment.label }}{% if b.signals.sentiment.count %} ({{ b.signals.sentiment.score }}, n={{ b.signals.sentiment.count }}){% endif %}</dd>
+      <dt>Regime</dt><dd>{{ b.signals.relation.regime }}</dd>
+      <dt>Beta to NIFTY 50</dt><dd>{{ b.signals.relation.beta|default:"—" }}</dd>
+      <dt>Status</dt><dd><span class="pill {{ b.status }}">{{ b.get_status_display }}</span></dd>
+    </dl>
+  </div>
+</div>
+
+<div class="grid cols-2" style="margin-top:16px">
+  <div class="card"><h2>Reasoning</h2><ul class="list-plain">{% for r in b.reasoning %}<li>{{ r }}</li>{% endfor %}</ul></div>
+  <div class="card"><h2>Risks</h2><ul class="list-plain">{% for r in b.risks %}<li class="risk-item"><span class="pill {{ r.level }}">{{ r.level }}</span><span><b>{{ r.title }}.</b> {{ r.detail }}</span></li>{% endfor %}</ul></div>
+</div>
+<div class="grid cols-2" style="margin-top:16px">
+  <div class="card"><h2>Risk-mitigation considerations</h2><ul class="list-plain">{% for m in b.mitigations %}<li>{{ m }}</li>{% endfor %}</ul></div>
+  <div class="card"><h2>Model outputs ({{ b.horizon }}d)</h2>
+    <table class="data"><thead><tr><th>Model</th><th class="num">P(up)</th><th class="num">Return</th><th class="num">Vol</th><th class="num">Price</th></tr></thead><tbody>
+    {% for name, p in b.model_outputs.items %}<tr {% if name == "Ensemble" %}class="ens"{% endif %}><td>{{ name }}</td><td class="num">{% widthratio p.probUp 1 100 %}%</td><td class="num">{{ p.priceReturn }}%</td><td class="num">{{ p.volatility }}%</td><td class="num">₹{{ p.pricePred }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% if b.signals.sentiment.headlines %}<h3 style="margin-top:14px">Headlines considered</h3>
+      {% for h in b.signals.sentiment.headlines %}<div class="headline"><span class="pill">{{ h.sentiment.score }}</span><a href="{{ h.url }}" target="_blank" rel="noopener">{{ h.title }}</a></div>{% endfor %}{% endif %}
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h2>Analyst review (human-in-the-loop)</h2>
+  {% if b.status == 'draft' %}
+  <form method="post" action="{% url 'brief_review' b.pk %}">{% csrf_token %}
+    <textarea class="field" name="note" rows="3" style="width:100%" placeholder="Review note — what you checked, what you disagree with…"></textarea>
+    <div class="form-row" style="margin-top:10px">
+      <button class="btn ok" name="decision" value="approved">Approve brief</button>
+      <button class="btn danger" name="decision" value="rejected">Reject brief</button>
+      <span class="tiny muted">Approval records your name and timestamp in the immutable audit log.</span>
+    </div>
+  </form>
+  {% else %}
+  <p class="small">{{ b.get_status_display }} by <b>{{ b.reviewer }}</b> on {{ b.reviewed_at|date:"d M Y H:i" }}.</p>
+  {% if b.review_note %}<div class="callout" style="margin-top:8px">{{ b.review_note }}</div>{% endif %}
+  {% endif %}
+  <div class="fixed-disclosure">{{ b.disclosure }}</div>
+</div>
+{% endblock %}

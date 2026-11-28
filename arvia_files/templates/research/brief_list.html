@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% block title %}Research briefs{% endblock %}
+{% block content %}
+<h1>Research briefs</h1>
+<p class="lede">Structured, confidence-annotated briefs fusing the 9-model forecast, news sentiment and the correlation system. Every brief starts as a <b>draft</b> and must be reviewed by a second person (four-eyes rule) before it can inform any client communication. Briefs are visible only inside <b>{{ current_org.name }}</b>.</p>
+<div class="card">
+  <h2>Generate a new brief</h2>
+  <form method="post" action="{% url 'brief_create' %}" class="form-row">{% csrf_token %}
+    <select class="field" name="symbol">
+      <optgroup label="Pilot universe">{% for s in pilot %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</optgroup>
+      <optgroup label="Full coverage">{% for s in universe %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</optgroup>
+    </select>
+    <select class="field" name="horizon"><option value="5">5 trading days</option><option value="20" selected>20 trading days</option><option value="60">60 trading days</option></select>
+    <button class="btn" type="submit" onclick="this.disabled=true;this.textContent='Building…';this.form.submit()">Generate draft</button>
+  </form>
+</div>
+<div class="card">
+  <h2>Brief register</h2>
+  <table class="data">
+    <thead><tr><th>Created</th><th>Symbol</th><th>Horizon</th><th>View</th><th class="num">Confidence</th><th class="num">Agreement</th><th>Status</th><th>Analyst</th><th>Reviewer</th></tr></thead>
+    <tbody>
+    {% for b in briefs %}
+      <tr onclick="location.href='{% url 'brief_detail' b.pk %}'" style="cursor:pointer">
+        <td class="small">{{ b.created_at|date:"d M Y H:i" }}</td><td class="mono">{{ b.symbol }}</td><td>{{ b.horizon }}d</td>
+        <td><span class="pill {% if b.view == 'positive' %}pos{% elif b.view == 'negative' %}neg{% else %}neu{% endif %}">{{ b.get_view_display }}</span></td>
+        <td class="num">{{ b.confidence|floatformat:1 }}%</td><td class="num">{{ b.model_agreement|floatformat:0 }}%</td>
+        <td><span class="pill {{ b.status }}">{{ b.status }}</span></td><td class="small">{{ b.created_by }}</td><td class="small">{{ b.reviewer|default:"—" }}</td>
+      </tr>
+    {% empty %}<tr><td colspan="9" class="muted">No briefs yet — generate one above.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

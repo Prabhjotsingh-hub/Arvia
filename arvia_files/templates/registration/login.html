@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block title %}Sign in{% endblock %}
+{% block body %}
+<div class="login-wrap">
+  <form method="post" class="card login-card">
+    {% csrf_token %}
+    <div class="brand" style="margin-bottom:12px"><div class="brand-mark">A</div><span class="brand-name display">ARVIA</span></div>
+    <p class="muted small">A way to wealth — B2B research &amp; decision-support platform for licensed analysts.</p>
+    {% if form.errors %}<p class="down small" style="margin-top:10px">Invalid username or password.</p>{% endif %}
+    <label for="id_username">Username</label>
+    <input class="field" type="text" name="username" id="id_username" autofocus required>
+    <label for="id_password">Password</label>
+    <input class="field" type="password" name="password" id="id_password" required>
+    <input type="hidden" name="next" value="{{ next }}">
+    <button class="btn" style="width:100%;margin-top:18px" type="submit">Sign in</button>
+    <p class="tiny muted" style="margin-top:14px">Demo accounts (after <code>manage.py bootstrap_demo</code>): analyst / reviewer / admin — password <code>arvia@2026</code>.</p>
+  </form>
+</div>
+{% endblock %}
