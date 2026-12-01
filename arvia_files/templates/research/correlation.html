@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% load static %}{% block title %}Correlation map{% endblock %}
 {% block content %}
-<h1>Relational asset-correlation map</h1>
-<p class="lede">How the pilot universe and its sectors move together — the basis for portfolio-level risk framing. Clustering uses López de Prado's correlation distance; weights are Hierarchical Risk Parity (HRP). <b>Stress correlation</b> is measured on days when NIFTY 50 volatility was in the top 20% of its trailing year (vs. the calmest 20%) — diversification tends to weaken exactly when it is needed.</p>
+<h1>Stock &amp; sector correlation map</h1>
+<p class="lede">See how top NSE stocks and sectors move together — helping you spot hidden overlap and diversification gaps during both calm and volatile markets. Stress correlation highlights days when NIFTY 50 volatility spiked into the top 20% of the year.</p>
 <div class="card">
   <div class="form-row">
     <input class="field" id="syms" style="flex:1;min-width:280px" value="{{ pilot|join:',' }}">

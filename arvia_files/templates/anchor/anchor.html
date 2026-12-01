@@ -9,12 +9,17 @@
     <div class="hana-lower-third"><b class="display">HANA</b> · ARVIA research anchor <span class="muted" id="speak-status"></span></div>
   </div>
   <div class="hana-chat">
-    <div class="section-header" style="padding:14px 16px 0;margin:0">
-      <div class="section-title"><span class="display">Ask Hana</span><span class="section-badge">GROUNDED IN ARVIA DATA</span></div>
-      <label class="tiny muted"><input type="checkbox" id="voice" checked> voice</label>
+    <div class="section-header" style="padding:14px 16px 0;margin:0;gap:8px;flex-wrap:wrap">
+      <div class="section-title"><span class="display">Ask Hana</span><span class="section-badge">LIVE MARKET &amp; MODEL DATA</span></div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <button class="link-btn" id="reset-chat" type="button" title="Start a fresh conversation">↺ New chat</button>
+        <button class="link-btn" id="pause-voice" type="button" title="Pause or resume Hana's voice" aria-label="Pause or resume voice" disabled>⏸ Pause</button>
+        <button class="link-btn" id="mute-voice" type="button" title="Mute or unmute Hana's voice" aria-label="Mute or unmute voice">🔊 Mute</button>
+        <label class="tiny muted"><input type="checkbox" id="voice" checked> Voice</label>
+      </div>
     </div>
     <div class="hana-history" id="history">
-      <div class="msg bot">Hi, I'm Hana. I read ARVIA's live market data and model forecasts and explain them in plain English. I don't give buy or sell advice — ask me about the market close, a stock in the coverage universe, or how reliable the models are.</div>
+      <div class="msg bot">Hi, I'm Hana. I translate ARVIA's market data and price forecasts into clear, everyday English. Ask me about today's market close, any tracked stock, or how reliable a forecast is. (Educational only — not buy/sell advice.)</div>
     </div>
     <div class="suggestions" id="suggestions">
       <button>Give me today's market close brief</button>
@@ -31,6 +36,7 @@
 <p class="tiny muted" style="margin-top:10px">Avatar: Live2D Cubism sample model “Kei” (Live2D Free Material License) via HanaVerse (non-commercial/educational licence). LLM: Ollama ({{ ollama_model }}) when available, otherwise a deterministic data-grounded responder.</p>
 {% endblock %}
 {% block scripts %}
+<script src="{% static 'vendor/chart.umd.min.js' %}"></script>
 <script src="{% static 'vendor/marked.min.js' %}"></script>
 <script src="{% static 'vendor/pixi.min.js' %}"></script>
 <script src="{% static 'anchor/sdk/live2dcubismcore.min.js' %}"></script>

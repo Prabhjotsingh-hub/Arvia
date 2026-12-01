@@ -7,6 +7,12 @@
   <link rel="icon" href="{% static 'img/favicon.svg' %}">
   <link rel="stylesheet" href="{% static 'css/arvia.css' %}">
   <link rel="stylesheet" href="{% static 'css/arvia-django.css' %}">
+  <script>
+    (function(){
+      var t = localStorage.getItem('arvia-theme') || 'dark';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
   {% block head %}{% endblock %}
 </head>
 <body>
@@ -14,19 +20,22 @@
     <div class="brand">
       <div class="brand-mark">A</div>
       <span class="brand-name display">ARVIA</span>
-      <span class="brand-tag">Research &amp; decision support · not investment advice</span>
+      <span class="brand-tag">Stock research &amp; forecasting · educational, not investment advice</span>
     </div>
     {% if user.is_authenticated %}
     <nav class="topnav">
       <a href="{% url 'dashboard' %}" class="{% if nav == 'dashboard' %}active{% endif %}">Dashboard</a>
-      <a href="{% url 'brief_list' %}" class="{% if nav == 'research' %}active{% endif %}">Research briefs</a>
-      <a href="{% url 'correlation' %}" class="{% if nav == 'correlation' %}active{% endif %}">Correlation map</a>
-      <a href="{% url 'model_lab' %}" class="{% if nav == 'models' %}active{% endif %}">Model lab</a>
-      <a href="{% url 'anchor' %}" class="{% if nav == 'anchor' %}active{% endif %}">Hana anchor</a>
-      <a href="{% url 'tools' %}" class="{% if nav == 'tools' %}active{% endif %}">Client tools</a>
+      <a href="{% url 'daily_digest' %}" class="{% if nav == 'digest' %}active{% endif %}">Daily Digest</a>
+      <a href="{% url 'screener' %}" class="{% if nav == 'screener' %}active{% endif %}">Top Setups</a>
+      <a href="{% url 'brief_list' %}" class="{% if nav == 'research' %}active{% endif %}">Research Briefs</a>
+      <a href="{% url 'correlation' %}" class="{% if nav == 'correlation' %}active{% endif %}">Correlation Map</a>
+      <a href="{% url 'model_lab' %}" class="{% if nav == 'models' %}active{% endif %}">Model Lab</a>
+      <a href="{% url 'anchor' %}" class="{% if nav == 'anchor' %}active{% endif %}">Hana Anchor</a>
+      <a href="{% url 'tools' %}" class="{% if nav == 'tools' %}active{% endif %}">Investor Tools</a>
     </nav>
     <div class="user-menu">
       <span class="market-pill"><span class="pulse"></span><span id="asof-pill">NSE EOD</span></span>
+      <button class="link-btn theme-toggle" id="theme-toggle" type="button" title="Toggle light/dark theme" aria-label="Toggle theme">◐</button>
       <span>{{ user.username }}{% if current_org %} · {{ current_org.name }}{% endif %}</span>
       {% if user.is_staff %}<a class="link-btn" href="{% url 'admin:index' %}" style="text-decoration:none">Admin</a>{% endif %}
       <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link-btn" type="submit">Log out</button></form>

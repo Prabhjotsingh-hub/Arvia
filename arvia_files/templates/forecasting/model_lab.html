@@ -1,52 +1,70 @@
-{% extends "base.html" %}{% load static %}{% block title %}Model lab{% endblock %}
+{% extends "base.html" %}{% load static %}
+{% block title %}Model lab{% endblock %}
 {% block content %}
-<h1>Model lab · validation &amp; benchmarking</h1>
-<p class="lede">How good are ARVIA's forecasts, honestly? Every number below is measured on an <b>untouched hold-out</b> ({{ meta.splits.test_start }} → {{ meta.labelled_end }}) that played no role in training, early stopping or calibration. Splits are purged by the forecast horizon so no label overlaps a boundary.</p>
+<h1>Model lab · per-stock backtest &amp; validation</h1>
+<p class="lede">Compare how ARVIA's calibrated ensemble performs per stock over the <b>untouched 2024–{{ meta.labelled_end|slice:":4" }} hold-out</b> ({{ meta.splits.test_start }} → {{ meta.labelled_end }}), purged by horizon so no label overlaps a boundary.</p>
 {% if not ready %}
-<div class="callout">No trained models found. Run <code>python manage.py train_models</code> (≈ 45 min on a laptop CPU, or <code>--quick</code> for the two GBDT models in ≈ 5 min).</div>
+<div class="callout">No trained models found. Run <code>python manage.py train_models</code>.</div>
 {% else %}
-<div class="grid cols-4">
-  <div class="card"><div class="metric-label">Models</div><div class="metric-big">{{ meta.models|length }}</div><div class="tiny muted">7 deep-learning · 2 gradient-boosted</div></div>
-  <div class="card"><div class="metric-label">Training panel</div><div class="metric-big">{{ meta.n_rows|floatformat:0 }}</div><div class="tiny muted">stock-days · {{ meta.n_tickers }} NSE stocks · {{ meta.feature_cols|length }} features</div></div>
-  <div class="card"><div class="metric-label">Trained</div><div class="metric-big" style="font-size:18px">{{ meta.trained_at|slice:":10" }}</div><div class="tiny muted">labels through {{ meta.labelled_end }}{% if meta.refit_on_all_data %} · refit on all data{% endif %}</div></div>
-  <div class="card"><div class="metric-label">Live forecasts scored</div><div class="metric-big">{% for h, s in live_stats.items %}{{ s.accuracy }}%<span class="tiny muted"> {{ h }}d n={{ s.n }}</span> {% empty %}—{% endfor %}</div><div class="tiny muted">{{ pending }} awaiting maturity · <code>manage.py score_predictions</code></div></div>
-</div>
 
-<div class="card" style="margin-top:16px">
-  <div class="section-header" style="margin-bottom:6px"><h2>Ensemble hold-out performance</h2>
-    <div class="range-tabs" id="htabs" style="margin:0"><button class="range-tab" data-h="5">5D</button><button class="range-tab active" data-h="20">20D</button><button class="range-tab" data-h="60">60D</button></div></div>
-  <div class="grid cols-4" id="ens-kpis"></div>
-</div>
-
-<div class="grid cols-2" style="margin-top:16px">
-  <div class="card"><h2>Accuracy vs coverage</h2><div style="height:240px"><canvas id="cov"></canvas></div>
-    <p class="note">Sorting forecasts by calibrated confidence: the most confident calls are right more often. ARVIA only shows a directional view when a forecast clears the high-conviction threshold; otherwise the brief says “neutral”.</p></div>
-  <div class="card"><h2>Calibration (reliability)</h2><div style="height:240px"><canvas id="rel"></canvas></div>
-    <p class="note">Predicted probability vs. observed frequency of a higher close. Points on the diagonal mean the stated confidence can be taken at face value.</p></div>
-</div>
-<div class="grid cols-2" style="margin-top:16px">
-  <div class="card"><h2>Paper backtest (top-10 by P(up), costs 10 bps/side)</h2><div style="height:240px"><canvas id="bt"></canvas></div>
-    <div class="note" id="bt-note"></div></div>
-  <div class="card"><h2>What drives the models (LightGBM gain, 20d)</h2><div style="height:240px"><canvas id="imp"></canvas></div></div>
-</div>
-
-<div class="card" style="margin-top:16px">
-  <h2>All models · hold-out metrics</h2>
-  <div style="overflow-x:auto"><table class="data" id="mtable"></table></div>
-  <p class="note" style="margin-top:8px">Acc = directional accuracy · Base = accuracy of always predicting the majority class · AUC = ranking quality (0.5 = random) · HC acc = accuracy on high-conviction calls (coverage in brackets) · Vol ρ / R² = correlation and log-R² of forecast vs realised volatility (naive = last 60-day vol) · Price MAPE vs a “no change” forecast · IC = mean daily Spearman rank correlation of expected return with realised return.</p>
-</div>
-
-<div class="card" style="margin-top:16px">
-  <h2>Reading these numbers</h2>
-  <div class="note">
-    <p>• <b>Direction is hard.</b> Large-cap Indian equities are close to efficient at 1-week to 3-month horizons; published results claiming 80–90% directional accuracy almost always leak future information. ARVIA's overall accuracy sits a little above the base rate, and it improves materially on the high-conviction subset — which is exactly the subset that produces a non-neutral brief.</p>
-    <p>• <b>Volatility is where the models are strong</b> — forecast vs realised volatility correlations of 0.4–0.6 drive the risk ranges, sizing guidance and review levels in every brief.</p>
-    <p>• <b>Prices:</b> the price head is shrunk toward “no change” on validation data, so its error never exceeds the naive forecast; the useful information is the range, not the point estimate.</p>
-    <p>• <b>Production ensemble = LightGBM + XGBoost.</b> The seven deep-learning networks are trained, calibrated and served as <i>challengers</i> (visible on the dashboard) but are not blended in: they scored well on the 2022–23 validation years yet did not beat the gradient-boosted models on the 2024+ hold-out — they mostly learned market-timing patterns of the validation regime. This selection was informed by the hold-out, is disclosed here, is included in the Deflated-Sharpe trial count, and is re-checked continuously by live forecast scoring.</p>
-    <p>• <b>Model-risk gate:</b> a horizon whose ensemble hold-out AUC is below 0.52, or whose high-conviction accuracy does not beat the base rate, cannot set a directional view in a research brief — the brief falls back to the volatility range.</p>
-    <p>• Validation: chronological train (2013–2021) / early-stopping year (2022) / calibration &amp; weighting year (2023) / test (2024→) with horizon-length purging; isotonic calibration and ensemble weights are fit on validation only; block-bootstrap 95% CIs; Deflated Sharpe Ratio corrects the backtest for {{ meta.models|length }} models × 3 horizons tried.</p>
+<!-- Per-Stock Backtesting Comparison -->
+<div class="card">
+  <div class="section-header" style="margin-bottom:12px;gap:10px;flex-wrap:wrap">
+    <div>
+      <h2 style="margin:0">Per-Stock Backtest Comparison</h2>
+      <div class="tiny muted" id="stock-range-note">Loading hold-out dates…</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <label class="tiny muted">Stock
+        <select id="ml-stock" class="field" style="padding:5px 8px;font-size:12.5px">
+          {% for s in universe %}<option value="{{ s }}" {% if s == "RELIANCE" %}selected{% endif %}>{{ s }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="tiny muted">Compare
+        <select id="ml-compare" class="field" style="padding:5px 8px;font-size:12.5px">
+          <option value="none">None</option>
+          {% for s in universe %}<option value="{{ s }}" {% if s == "TCS" %}selected{% endif %}>{{ s }}</option>{% endfor %}
+        </select>
+      </label>
+      <div class="range-tabs" id="htabs" style="margin:0">
+        <button class="range-tab" data-h="5">5D</button>
+        <button class="range-tab active" data-h="20">20D</button>
+        <button class="range-tab" data-h="60">60D</button>
+      </div>
+    </div>
   </div>
+
+  <div class="grid cols-4" id="stock-kpis" style="margin-bottom:14px"></div>
+  <div style="height:280px"><canvas id="stock-bt"></canvas></div>
+  <p class="note" style="margin-top:8px" id="stock-bt-note"></p>
 </div>
+
+<div class="card" style="margin-top:16px">
+  <h2>Pilot Universe · Hold-out Leaderboard (<span id="lb-h">20</span>D)</h2>
+  <p class="tiny muted" style="margin-bottom:10px">Click any stock row to inspect its 2024+ backtest curve above.</p>
+  <div style="overflow-x:auto"><table class="data" id="peer-table"></table></div>
+</div>
+
+<!-- Global Model Diagnostics (collapsible for deep academic review) -->
+<details class="model-details" style="margin-top:16px">
+  <summary>Global Ensemble &amp; 9-Model Benchmark Diagnostics ({{ meta.models|length }} models · {{ meta.n_tickers }} stocks)</summary>
+  <div style="padding:14px">
+    <div class="grid cols-4" id="ens-kpis" style="margin-bottom:16px"></div>
+    <div class="grid cols-2">
+      <div><h3>Accuracy vs coverage</h3><div style="height:220px"><canvas id="cov"></canvas></div></div>
+      <div><h3>Calibration (reliability)</h3><div style="height:220px"><canvas id="rel"></canvas></div></div>
+    </div>
+    <div class="grid cols-2" style="margin-top:16px">
+      <div><h3>Universe Paper Backtest (Top-10 by P(up))</h3><div style="height:220px"><canvas id="bt"></canvas></div><div class="note" id="bt-note"></div></div>
+      <div><h3>Feature Drivers (LightGBM gain, 20D)</h3><div style="height:220px"><canvas id="imp"></canvas></div></div>
+    </div>
+    <h3 style="margin-top:18px">All models · global hold-out metrics</h3>
+    <div style="overflow-x:auto"><table class="data" id="mtable"></table></div>
+    <div class="note" style="margin-top:12px">
+      <p>• <b>Production ensemble = LightGBM + XGBoost</b>; seven deep-learning models are shown as challengers. Validation: chronological train (2013–2021) / early-stop (2022) / calibration (2023) / untouched test (2024→).</p>
+    </div>
+  </div>
+</details>
 {% endif %}
 {% endblock %}
 {% block scripts %}
@@ -55,44 +73,97 @@
 <script>
 (async () => {
   A.chartDefaults();
-  const d = await A.api('/api/metrics');
-  const M = d.metrics, order = ['Ensemble', 'LightGBM', 'XGBoost', 'LSTM', 'GRU', 'LSTM_GRU', 'BiLSTM_Attention', 'CNN_BiLSTM_Attention', 'Transformer_TCN', 'TFT'].filter((m) => M[m]);
+  let horizon = '20';
   const charts = {};
   const p = (x, dgt = 1) => (x == null ? '—' : (100 * x).toFixed(dgt) + '%');
   const mk = (id, cfg) => { if (charts[id]) charts[id].destroy(); charts[id] = new Chart(A.$('#' + id), cfg); };
-  function render(h) {
+
+  async function loadStockComparison() {
+    const sym = A.$('#ml-stock').value;
+    const cmp = A.$('#ml-compare').value;
+    A.$('#lb-h').textContent = horizon;
+    const res = await A.api(`/api/metrics/stock?symbol=${encodeURIComponent(sym)}&horizon=${horizon}&compare=${encodeURIComponent(cmp)}`);
+    const s = res.primary, c = res.compare;
+    A.$('#stock-range-note').textContent = `${s.name} (${s.symbol}) · ${s.from} → ${s.to} · ${s.n} hold-out observations`;
+    const edgeCls = s.edge >= 0 ? 'up' : 'down';
+    const stratCls = (s.strategy_return ?? 0) >= (s.buy_hold_return ?? 0) ? 'up' : '';
+    A.html('#stock-kpis', `
+      <div class="brief-metric"><span class="brief-metric-label">${s.symbol} Directional Acc</span><span class="metric-big ${edgeCls}">${p(s.accuracy)}</span><span class="tiny muted">Base ${p(s.base_rate)} · Edge ${(s.edge >= 0 ? '+' : '') + (100 * s.edge).toFixed(1)} pp</span></div>
+      <div class="brief-metric"><span class="brief-metric-label">High-Conviction Acc</span><span class="metric-big">${p(s.hc_accuracy)}</span><span class="tiny muted">Coverage ${p(s.hc_coverage, 0)} of days</span></div>
+      <div class="brief-metric"><span class="brief-metric-label">ARVIA Strategy (2024+)</span><span class="metric-big ${stratCls}">${s.strategy_return != null ? (s.strategy_return >= 0 ? '+' : '') + s.strategy_return + '%' : '—'}</span><span class="tiny muted">10 bps/side cost · long when P(up)≥50%</span></div>
+      <div class="brief-metric"><span class="brief-metric-label">${s.symbol} Buy &amp; Hold</span><span class="metric-big">${s.buy_hold_return != null ? (s.buy_hold_return >= 0 ? '+' : '') + s.buy_hold_return + '%' : '—'}</span><span class="tiny muted">${c ? `vs ${c.symbol} Strategy ${c.strategy_return >= 0 ? '+' : ''}${c.strategy_return}%` : 'Same hold-out window'}</span></div>`);
+
+    const datasets = [
+      { label: `${s.symbol} ARVIA Strategy`, data: s.equity.map((x) => ({ x: x.date, y: x.strategy })), borderColor: '#387ed1', borderWidth: 2, pointRadius: 0 },
+      { label: `${s.symbol} Buy & Hold`, data: s.equity.map((x) => ({ x: x.date, y: x.buy_hold })), borderColor: '#8b949e', borderDash: [4, 3], borderWidth: 1.5, pointRadius: 0 },
+    ];
+    if (c && c.equity?.length) {
+      datasets.push({ label: `${c.symbol} ARVIA Strategy`, data: c.equity.map((x) => ({ x: x.date, y: x.strategy })), borderColor: '#4caf50', borderWidth: 2, pointRadius: 0 });
+      datasets.push({ label: `${c.symbol} Buy & Hold`, data: c.equity.map((x) => ({ x: x.date, y: x.buy_hold })), borderColor: '#df514c', borderDash: [3, 3], borderWidth: 1.5, pointRadius: 0 });
+    }
+    mk('stock-bt', {
+      type: 'line',
+      data: { labels: s.equity.map((x) => x.date), datasets },
+      options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { x: { ticks: { maxTicksLimit: 8 } } } },
+    });
+    A.$('#stock-bt-note').textContent = `Non-overlapping ${horizon}-day holding periods over the 2024–${s.to.slice(0, 4)} hold-out (starting at 1.00).`;
+
+    A.html('#peer-table', `<thead><tr><th>Stock</th><th class="num">Acc</th><th class="num">Base</th><th class="num">Edge</th><th class="num">HC Acc</th><th class="num">ARVIA Strategy</th><th class="num">Buy &amp; Hold</th><th class="num">N</th></tr></thead><tbody>` +
+      res.peers.map((r) => `<tr data-sym="${r.symbol}" style="cursor:pointer" class="${r.symbol === s.symbol ? 'ens' : ''}">
+        <td><b>${r.symbol}</b> <span class="tiny muted">${A.esc(r.name)}</span></td>
+        <td class="num">${p(r.accuracy)}</td><td class="num">${p(r.base_rate)}</td>
+        <td class="num ${r.edge >= 0 ? 'up' : 'down'}">${(r.edge >= 0 ? '+' : '') + (100 * r.edge).toFixed(1)} pp</td>
+        <td class="num">${p(r.hc_accuracy)}</td>
+        <td class="num ${(r.strategy_return ?? 0) >= 0 ? 'up' : 'down'}">${r.strategy_return != null ? (r.strategy_return >= 0 ? '+' : '') + r.strategy_return + '%' : '—'}</td>
+        <td class="num">${r.buy_hold_return != null ? (r.buy_hold_return >= 0 ? '+' : '') + r.buy_hold_return + '%' : '—'}</td>
+        <td class="num">${r.n}</td></tr>`).join('') + '</tbody>');
+    A.$$('#peer-table tr[data-sym]').forEach((tr) => (tr.onclick = () => { A.$('#ml-stock').value = tr.dataset.sym; loadStockComparison(); }));
+  }
+
+  const d = await A.api('/api/metrics');
+  const M = d.metrics, order = ['Ensemble', 'LightGBM', 'XGBoost', 'LSTM', 'GRU', 'LSTM_GRU', 'BiLSTM_Attention', 'CNN_BiLSTM_Attention', 'Transformer_TCN', 'TFT'].filter((m) => M[m]);
+  function renderGlobal(h) {
     const e = M.Ensemble[h];
     A.html('#ens-kpis', `
-      <div><div class="metric-label">Directional accuracy</div><div class="metric-big">${p(e.accuracy)}</div><div class="tiny muted">95% CI ${p(e.accuracy_ci95[0])}–${p(e.accuracy_ci95[1])} · base ${p(e.baseline_accuracy)} · n=${e.n.toLocaleString()}</div></div>
-      <div><div class="metric-label">High-conviction accuracy</div><div class="metric-big up">${p(e.high_conf_accuracy)}</div><div class="tiny muted">on ${p(e.high_conf_coverage, 0)} of forecasts (n=${(e.high_conf_n || 0).toLocaleString()})</div></div>
-      <div><div class="metric-label">Volatility forecast ρ</div><div class="metric-big">${e.vol_corr.toFixed(2)}</div><div class="tiny muted">log-R² ${e.vol_r2_log.toFixed(2)} vs naive ${e.vol_r2_naive.toFixed(2)}</div></div>
-      <div><div class="metric-label">Price accuracy (1 − MAPE)</div><div class="metric-big">${p(e.price_accuracy)}</div><div class="tiny muted">naive “no change”: ${p(1 - e.price_mape_naive)}</div></div>`);
+      <div><div class="metric-label">Global Accuracy</div><div class="metric-big">${p(e.accuracy)}</div><div class="tiny muted">base ${p(e.baseline_accuracy)} · n=${e.n.toLocaleString()}</div></div>
+      <div><div class="metric-label">High-Conviction Acc</div><div class="metric-big up">${p(e.high_conf_accuracy)}</div><div class="tiny muted">on ${p(e.high_conf_coverage, 0)} of calls</div></div>
+      <div><div class="metric-label">Volatility ρ</div><div class="metric-big">${e.vol_corr.toFixed(2)}</div><div class="tiny muted">log-R² ${e.vol_r2_log.toFixed(2)}</div></div>
+      <div><div class="metric-label">Price Accuracy</div><div class="metric-big">${p(e.price_accuracy)}</div><div class="tiny muted">naive: ${p(1 - e.price_mape_naive)}</div></div>`);
     mk('cov', { type: 'line', data: { labels: e.coverage_curve.map((c) => (100 * c.coverage).toFixed(0) + '%'),
-      datasets: [{ label: 'Accuracy', data: e.coverage_curve.map((c) => 100 * c.accuracy), borderColor: '#3FB68B', backgroundColor: '#3FB68B', tension: .2 },
-                 { label: 'Base rate', data: e.coverage_curve.map(() => 100 * e.baseline_accuracy), borderColor: '#7A8699', borderDash: [4, 4], pointRadius: 0 }] },
-      options: { maintainAspectRatio: false, scales: { x: { title: { display: true, text: 'share of most-confident forecasts kept' } }, y: { ticks: { callback: (v) => v + '%' } } } } });
+      datasets: [{ label: 'Accuracy', data: e.coverage_curve.map((c) => 100 * c.accuracy), borderColor: '#4caf50', tension: .2 },
+                 { label: 'Base rate', data: e.coverage_curve.map(() => 100 * e.baseline_accuracy), borderColor: '#8b949e', borderDash: [4, 4], pointRadius: 0 }] },
+      options: { maintainAspectRatio: false } });
     mk('rel', { type: 'scatter', data: { datasets: [
-      { label: 'Ensemble', data: e.reliability.map((r) => ({ x: r.p, y: r.freq })), backgroundColor: '#D4A017', pointRadius: 5 },
-      { label: 'Perfect', type: 'line', data: [{ x: 0.3, y: 0.3 }, { x: 0.75, y: 0.75 }], borderColor: '#7A8699', borderDash: [4, 4], pointRadius: 0 }] },
-      options: { maintainAspectRatio: false, scales: { x: { min: 0.3, max: 0.75, title: { display: true, text: 'predicted P(up)' } }, y: { min: 0.3, max: 0.75, title: { display: true, text: 'observed frequency' } } } } });
+      { label: 'Ensemble', data: e.reliability.map((r) => ({ x: r.p, y: r.freq })), backgroundColor: '#387ed1', pointRadius: 5 },
+      { label: 'Perfect', type: 'line', data: [{ x: 0.3, y: 0.3 }, { x: 0.75, y: 0.75 }], borderColor: '#8b949e', borderDash: [4, 4], pointRadius: 0 }] },
+      options: { maintainAspectRatio: false, scales: { x: { min: 0.3, max: 0.75 }, y: { min: 0.3, max: 0.75 } } } });
     const bt = e.backtest || {};
     if (bt.equity) {
       mk('bt', { type: 'line', data: { labels: bt.equity.map((x) => x.date), datasets: [
-        { label: 'Top-10 by ensemble', data: bt.equity.map((x) => x.strategy), borderColor: '#D4A017', pointRadius: 0 },
-        { label: 'Equal-weight universe', data: bt.equity.map((x) => x.benchmark), borderColor: '#7A8699', pointRadius: 0 }] },
+        { label: 'Top-10 by ensemble', data: bt.equity.map((x) => x.strategy), borderColor: '#387ed1', pointRadius: 0 },
+        { label: 'Equal-weight universe', data: bt.equity.map((x) => x.benchmark), borderColor: '#8b949e', pointRadius: 0 }] },
         options: { maintainAspectRatio: false, scales: { x: { ticks: { maxTicksLimit: 6 } } } } });
-      A.html('#bt-note', `Strategy CAGR ${p(bt.strategy.cagr)} · Sharpe ${bt.strategy.sharpe.toFixed(2)} · max DD ${p(bt.strategy.max_drawdown)} vs universe CAGR ${p(bt.benchmark.cagr)} · Sharpe ${bt.benchmark.sharpe.toFixed(2)}. Beat the universe in ${p(bt.excess_hit_rate, 0)} of ${bt.periods} periods. Deflated Sharpe ${bt.deflated_sharpe != null ? bt.deflated_sharpe.toFixed(2) : '—'} (≥0.95 would be statistically significant). Paper simulation — not a track record.`);
+      A.html('#bt-note', `CAGR ${p(bt.strategy.cagr)} · Sharpe ${bt.strategy.sharpe.toFixed(2)} vs benchmark CAGR ${p(bt.benchmark.cagr)}.`);
     }
-    A.html('#mtable', `<thead><tr><th>Model</th><th class="num">Acc</th><th class="num">Base</th><th class="num">AUC</th><th class="num">HC acc</th><th class="num">Vol ρ</th><th class="num">Vol R²</th><th class="num">Price MAPE</th><th class="num">Naive MAPE</th><th class="num">IC</th><th class="num">Ens. weight</th></tr></thead><tbody>` +
+    A.html('#mtable', `<thead><tr><th>Model</th><th class="num">Acc</th><th class="num">Base</th><th class="num">AUC</th><th class="num">HC acc</th><th class="num">Vol ρ</th><th class="num">Price MAPE</th><th class="num">Ens. weight</th></tr></thead><tbody>` +
       order.map((m) => { const x = M[m][h]; return `<tr class="${m === 'Ensemble' ? 'ens' : ''}"><td>${A.label(m)}</td><td class="num">${p(x.accuracy)}</td><td class="num">${p(x.baseline_accuracy)}</td><td class="num">${x.auc.toFixed(3)}</td>
-      <td class="num">${p(x.high_conf_accuracy)} <span class="muted">(${p(x.high_conf_coverage, 0)})</span></td><td class="num">${x.vol_corr.toFixed(2)}</td><td class="num">${x.vol_r2_log.toFixed(2)}</td>
-      <td class="num">${p(x.price_mape, 2)}</td><td class="num">${p(x.price_mape_naive, 2)}</td><td class="num">${x.return_ic_daily_mean == null ? '0 (shrunk)' : x.return_ic_daily_mean.toFixed(3)}</td><td class="num">${m === 'Ensemble' ? '—' : p((d.weights[h] || {})[m] || 0, 0)}</td></tr>`; }).join('') + '</tbody>');
+      <td class="num">${p(x.high_conf_accuracy)}</td><td class="num">${x.vol_corr.toFixed(2)}</td>
+      <td class="num">${p(x.price_mape, 2)}</td><td class="num">${m === 'Ensemble' ? '—' : p((d.weights[h] || {})[m] || 0, 0)}</td></tr>`; }).join('') + '</tbody>');
   }
-  const imp = (d.importance.trend || []).slice(0, 12);
-  mk('imp', { type: 'bar', data: { labels: imp.map((f) => f.feature), datasets: [{ label: 'share of gain (trend head)', data: imp.map((f) => 100 * f.gain), backgroundColor: '#D4A017' }] },
+  const imp = (d.importance.trend || []).slice(0, 10);
+  mk('imp', { type: 'bar', data: { labels: imp.map((f) => f.feature), datasets: [{ label: 'Gain %', data: imp.map((f) => 100 * f.gain), backgroundColor: '#387ed1' }] },
     options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { display: false } } } });
-  A.$$('#htabs .range-tab').forEach((b) => (b.onclick = () => { A.$$('#htabs .range-tab').forEach((x) => x.classList.toggle('active', x === b)); render(b.dataset.h); }));
-  render('20');
+
+  A.$('#ml-stock').onchange = loadStockComparison;
+  A.$('#ml-compare').onchange = loadStockComparison;
+  A.$$('#htabs .range-tab').forEach((b) => (b.onclick = () => {
+    horizon = b.dataset.h;
+    A.$$('#htabs .range-tab').forEach((x) => x.classList.toggle('active', x === b));
+    loadStockComparison();
+    renderGlobal(horizon);
+  }));
+  await loadStockComparison();
+  renderGlobal(horizon);
 })();
 </script>
 {% endif %}

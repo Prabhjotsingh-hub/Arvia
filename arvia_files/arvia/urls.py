@@ -11,6 +11,8 @@ admin.site.site_title = "ARVIA"
 
 urlpatterns = [
     path("", core_views.dashboard, name="dashboard"),
+    path("digest/", core_views.daily_digest, name="daily_digest"),
+    path("screener/", fc_views.screener, name="screener"),
     path("tools/", core_views.tools, name="tools"),
     path("about/", core_views.disclosure, name="disclosure"),
     path("models/", fc_views.model_lab, name="model_lab"),

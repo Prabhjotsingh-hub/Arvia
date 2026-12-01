@@ -1,0 +1,136 @@
+{% extends "base.html" %}{% load static %}
+{% block title %}Top Setups Screener{% endblock %}
+{% block content %}
+<div class="section-header" style="margin-bottom:8px;gap:12px;flex-wrap:wrap">
+  <div>
+    <h1 style="margin:0">Top Setups Today</h1>
+    <p class="lede" style="margin-bottom:0">Scan all tracked NSE stocks at a glance — ranked by calibrated upside odds so you can spot clear opportunities without checking stocks one by one.</p>
+  </div>
+  <a class="btn ghost" href="{% url 'anchor' %}?prompt=What+are+today%27s+top+bullish+and+high-risk+setups+in+the+coverage+universe%3F">Ask Hana about top setups →</a>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <input class="field" id="sc-search" placeholder="Filter by symbol or name…" style="width:200px">
+      <select class="field" id="sc-signal">
+        <option value="all">All setups</option>
+        <option value="bull">Strongest (Top 40%)</option>
+        <option value="bear">Cautious / Lagging (Bottom 40%)</option>
+        <option value="pos_news">Positive news sentiment</option>
+        <option value="hc">High conviction only</option>
+      </select>
+      <select class="field" id="sc-sector">
+        <option value="all">All sectors</option>
+        {% for sec in sectors %}<option value="{{ sec }}">{{ sec }}</option>{% endfor %}
+      </select>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <span class="tiny muted" id="sc-asof">Loading…</span>
+      <div class="range-tabs" id="sc-htabs" style="margin:0">
+        <button class="range-tab" data-h="5">5D</button>
+        <button class="range-tab active" data-h="20">20D</button>
+        <button class="range-tab" data-h="60">60D</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <div style="overflow-x:auto">
+    <table class="data" id="sc-table">
+      <thead>
+        <tr>
+          <th>Stock</th>
+          <th>Sector</th>
+          <th class="num">Close</th>
+          <th>Fused Setup</th>
+          <th class="num">Score / Models</th>
+          <th>News Sentiment</th>
+          <th class="num">80% Range</th>
+          <th>Risk</th>
+          <th class="num">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="sc-body"><tr><td colspan="9" class="muted"><span class="spinner"></span> Scanning coverage universe…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  let horizon = 20;
+  let allRows = [];
+
+  async function loadScreener() {
+    A.html('#sc-body', '<tr><td colspan="8" class="muted"><span class="spinner"></span> Scanning coverage universe…</td></tr>');
+    try {
+      const d = await A.api(`/api/screener?horizon=${horizon}`);
+      allRows = d.rows || [];
+      A.$('#sc-asof').textContent = `As of ${d.asOf} · ${allRows.length} stocks`;
+      render();
+    } catch (e) {
+      A.html('#sc-body', `<tr><td colspan="8" class="down">${A.esc(e.message)}</td></tr>`);
+    }
+  }
+
+  function render() {
+    const q = A.$('#sc-search').value.trim().toLowerCase();
+    const sig = A.$('#sc-signal').value;
+    const sec = A.$('#sc-sector').value;
+    const filtered = allRows.filter((r) => {
+      if (q && !r.symbol.toLowerCase().includes(q) && !r.name.toLowerCase().includes(q)) return false;
+      if (sec !== 'all' && r.sector !== sec) return false;
+      if (sig === 'bull' && r.tier !== 'bullish' && r.tier !== 'mild_bullish') return false;
+      if (sig === 'bear' && r.tier !== 'bearish' && r.tier !== 'mild_bearish') return false;
+      if (sig === 'pos_news' && (!r.sentiment || r.sentiment.label !== 'positive')) return false;
+      if (sig === 'hc' && !r.highConviction) return false;
+      return true;
+    });
+    if (!filtered.length) {
+      A.html('#sc-body', '<tr><td colspan="9" class="muted">No stocks match the selected filters.</td></tr>');
+      return;
+    }
+    A.html('#sc-body', filtered.map((r) => {
+      const s = r.sentiment || { label: 'no news', score: 0, count: 0 };
+      const sCls = s.label === 'positive' ? 'pos' : s.label === 'negative' ? 'neg' : '';
+      const sTxt = s.count ? `${s.label} (${s.score >= 0 ? '+' : ''}${s.score})` : 'no news';
+      return `
+      <tr>
+        <td><a href="/?symbol=${r.symbol}" style="color:var(--text);text-decoration:none"><b>${r.symbol}</b> <span class="tiny muted">${A.esc(r.name)}</span></a></td>
+        <td class="tiny muted">${A.esc(r.sector)}</td>
+        <td class="num">${A.inr(r.close)}</td>
+        <td><span class="view-badge tier-${r.tier}" style="font-size:13px">${A.esc(r.signalLabel)}</span></td>
+        <td class="num"><b>${r.gaugePct}/100</b> <span class="tiny muted">(${r.modelsUp}/${r.modelsTotal})</span></td>
+        <td><span class="pill ${sCls}">${A.esc(sTxt)}</span></td>
+        <td class="num">${A.inr(r.rangeLow, 0)} – ${A.inr(r.rangeHigh, 0)}</td>
+        <td><span class="pill">${r.riskLevel} (${r.volatilityAnnual}%)</span></td>
+        <td class="num" style="white-space:nowrap">
+          <button class="link-btn" data-add="${r.symbol}" title="Add to Watchlist">+ Watch</button>
+          <a class="link-btn" href="/anchor/?symbol=${r.symbol}&horizon=${horizon}" style="text-decoration:none" title="Ask Hana about ${r.symbol}">Ask Hana</a>
+          <a class="link-btn" href="/?symbol=${r.symbol}" style="text-decoration:none">Open →</a>
+        </td>
+      </tr>`;
+    }).join(''));
+    A.$$('[data-add]').forEach((btn) => {
+      btn.onclick = async () => {
+        btn.disabled = true;
+        await A.api('/api/watchlist', { method: 'POST', body: { symbol: btn.dataset.add } });
+        btn.textContent = '✓ Saved';
+      };
+    });
+  }
+
+  A.$('#sc-search').addEventListener('input', render);
+  A.$('#sc-signal').addEventListener('change', render);
+  A.$('#sc-sector').addEventListener('change', render);
+  A.$$('#sc-htabs .range-tab').forEach((b) => (b.onclick = () => {
+    horizon = +b.dataset.h;
+    A.$$('#sc-htabs .range-tab').forEach((x) => x.classList.toggle('active', x === b));
+    loadScreener();
+  }));
+  loadScreener();
+})();
+</script>
+{% endblock %}

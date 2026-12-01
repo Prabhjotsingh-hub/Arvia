@@ -1,9 +1,9 @@
 {% extends "base.html" %}{% block title %}Research briefs{% endblock %}
 {% block content %}
 <h1>Research briefs</h1>
-<p class="lede">Structured, confidence-annotated briefs fusing the 9-model forecast, news sentiment and the correlation system. Every brief starts as a <b>draft</b> and must be reviewed by a second person (four-eyes rule) before it can inform any client communication. Briefs are visible only inside <b>{{ current_org.name }}</b>.</p>
+<p class="lede">Plain-English stock reports combining price models, market news, and risk context. Every brief starts as a <b>draft</b> for review inside <b>{{ current_org.name }}</b>.</p>
 <div class="card">
-  <h2>Generate a new brief</h2>
+  <h2>Create a new brief</h2>
   <form method="post" action="{% url 'brief_create' %}" class="form-row">{% csrf_token %}
     <select class="field" name="symbol">
       <optgroup label="Pilot universe">{% for s in pilot %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</optgroup>

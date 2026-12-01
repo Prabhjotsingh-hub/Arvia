@@ -97,3 +97,68 @@ def holdings_api(request):
                      "pnlPct": round(100 * (val / cost - 1), 2) if val else None})
     return ok({"items": rows, "totalCost": round(tot_cost, 2), "totalValue": round(tot_val, 2),
                "pnl": round(tot_val - tot_cost, 2)})
+
+
+@login_required
+def daily_digest(request):
+    from forecasting.ml.inference import ArtifactsMissing
+    from forecasting.views import scan_universe
+
+    wl = _ensure_watchlist(request.user)
+    snap = {s["symbol"]: s for s in services.market_snapshot()}
+    nifty = snap.get("NIFTY50")
+    vix = snap.get("INDIAVIX")
+    sectors = sorted([s for k, s in snap.items() if k not in ("NIFTY50", "INDIAVIX")], key=lambda x: x["changePct"])
+    top_sector = sectors[-1] if sectors else None
+    bot_sector = sectors[0] if sectors else None
+    try:
+        cb = services.close_brief(wl)
+        market_wrap = cb.get("headline", "")
+    except Exception:
+        market_wrap = ""
+
+    scan_map = {}
+    top_bullish, top_cautious, as_of = [], [], ""
+    try:
+        sc = scan_universe(20)
+        as_of = sc.get("asOf", "")
+        all_rows = sc.get("rows", [])
+        scan_map = {r["symbol"]: r for r in all_rows}
+        top_bullish = all_rows[:3]
+        top_cautious = list(reversed(all_rows[-3:])) if len(all_rows) >= 3 else []
+    except ArtifactsMissing:
+        pass
+
+    watchlist_rows = []
+    for sym in wl:
+        try:
+            q = services.quote(sym)
+        except providers.DataUnavailable:
+            q = {"name": company_name(sym), "price": None, "changePct": None, "direction": ""}
+        s_row = scan_map.get(sym, {})
+        watchlist_rows.append({
+            "symbol": sym,
+            "name": q["name"],
+            "price": q["price"],
+            "changePct": q["changePct"],
+            "direction": q["direction"],
+            "probPct": s_row.get("probPct"),
+            "gaugePct": s_row.get("gaugePct"),
+            "tier": s_row.get("tier", "balanced"),
+            "signalLabel": s_row.get("signalLabel", "—"),
+            "riskLevel": s_row.get("riskLevel", "—"),
+            "sentiment": s_row.get("sentiment", {"label": "no news", "score": 0, "count": 0}),
+        })
+
+    return render(request, "core/digest.html", {
+        "nav": "digest",
+        "as_of": as_of or (nifty["asOf"] if nifty else ""),
+        "market_wrap": market_wrap,
+        "nifty": nifty,
+        "vix": vix,
+        "top_sector": top_sector,
+        "bot_sector": bot_sector,
+        "watchlist_rows": watchlist_rows,
+        "top_bullish": top_bullish,
+        "top_cautious": top_cautious,
+    })

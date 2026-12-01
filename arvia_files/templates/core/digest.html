@@ -1,0 +1,122 @@
+{% extends "base.html" %}{% load humanize %}
+{% block title %}Daily Digest{% endblock %}
+{% block content %}
+<div class="section-header" style="margin-bottom:8px;gap:12px;flex-wrap:wrap">
+  <div>
+    <h1 style="margin:0">Daily Digest</h1>
+    <p class="lede" style="margin-bottom:0">Your 2-minute market briefing — see how the market closed, how your watchlist looks, and today's clearest stock setups.</p>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn" href="{% url 'anchor' %}?prompt=Give+me+today%27s+market+close+brief+and+how+my+watchlist+looks.">Ask Hana about today's market →</a>
+    <a class="btn ghost" href="{% url 'screener' %}">Full Screener →</a>
+  </div>
+</div>
+
+<!-- Market Pulse -->
+<div class="card" style="margin-top:16px">
+  <div class="section-header" style="margin-bottom:10px">
+    <h2 style="margin:0">Market Pulse</h2>
+    <span class="tiny muted">Session {{ as_of }}</span>
+  </div>
+  {% if market_wrap %}
+  <p style="font-size:14px;line-height:1.6;margin-bottom:14px">{{ market_wrap }}</p>
+  {% endif %}
+  <div class="brief-metrics-strip" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+    <div class="brief-metric">
+      <span class="brief-metric-label">NIFTY 50</span>
+      {% if nifty %}
+      <span class="mono">{{ nifty.value|intcomma }} <span class="{% if nifty.changePct >= 0 %}up{% else %}down{% endif %}">({{ nifty.changePct|stringformat:"+.2f" }}%)</span></span>
+      {% else %}<span class="muted">—</span>{% endif %}
+    </div>
+    <div class="brief-metric">
+      <span class="brief-metric-label">India VIX (Fear Gauge)</span>
+      {% if vix %}
+      <span class="mono">{{ vix.value }} <span class="{% if vix.changePct <= 0 %}up{% else %}down{% endif %}">({{ vix.changePct|stringformat:"+.2f" }}%)</span></span>
+      {% else %}<span class="muted">—</span>{% endif %}
+    </div>
+    <div class="brief-metric">
+      <span class="brief-metric-label">Leading Sector</span>
+      {% if top_sector %}
+      <span>{{ top_sector.name|title }} <span class="mono up">{{ top_sector.changePct|stringformat:"+.2f" }}%</span></span>
+      {% else %}<span class="muted">—</span>{% endif %}
+    </div>
+    <div class="brief-metric">
+      <span class="brief-metric-label">Lagging Sector</span>
+      {% if bot_sector %}
+      <span>{{ bot_sector.name|title }} <span class="mono down">{{ bot_sector.changePct|stringformat:"+.2f" }}%</span></span>
+      {% else %}<span class="muted">—</span>{% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Watchlist Summary -->
+<div class="card" style="margin-top:16px">
+  <div class="section-header" style="margin-bottom:10px">
+    <h2 style="margin:0">Your Watchlist Today (20D Outlook)</h2>
+    <a class="tiny" href="{% url 'dashboard' %}" style="color:var(--accent)">Manage watchlist →</a>
+  </div>
+  <div style="overflow-x:auto">
+    <table class="data">
+      <thead><tr><th>Stock</th><th class="num">Last Close</th><th class="num">Day Move</th><th>Fused Setup</th><th class="num">Score</th><th>News Sentiment</th><th>Risk</th><th class="num">Quick Action</th></tr></thead>
+      <tbody>
+      {% for w in watchlist_rows %}
+        <tr>
+          <td><a href="{% url 'dashboard' %}?symbol={{ w.symbol }}" style="color:var(--text);text-decoration:none"><b>{{ w.symbol }}</b> <span class="tiny muted">{{ w.name }}</span></a></td>
+          <td class="num">{% if w.price %}₹{{ w.price|floatformat:2|intcomma }}{% else %}—{% endif %}</td>
+          <td class="num {% if w.direction == 'up' %}up{% elif w.direction == 'down' %}down{% endif %}">{% if w.changePct != None %}{{ w.changePct|stringformat:"+.2f" }}%{% else %}—{% endif %}</td>
+          <td><span class="view-badge tier-{{ w.tier }}" style="font-size:13px">{{ w.signalLabel }}</span></td>
+          <td class="num">{% if w.gaugePct != None %}<b>{{ w.gaugePct }}/100</b>{% else %}—{% endif %}</td>
+          <td><span class="pill {% if w.sentiment.label == 'positive' %}pos{% elif w.sentiment.label == 'negative' %}neg{% endif %}">{{ w.sentiment.label }}{% if w.sentiment.count %} ({{ w.sentiment.score }}){% endif %}</span></td>
+          <td><span class="pill">{{ w.riskLevel }}</span></td>
+          <td class="num" style="white-space:nowrap">
+            <a class="link-btn" href="{% url 'anchor' %}?symbol={{ w.symbol }}" style="text-decoration:none">Ask Hana</a>
+            <a class="link-btn" href="{% url 'dashboard' %}?symbol={{ w.symbol }}" style="text-decoration:none">Open →</a>
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="8" class="muted">No stocks in your watchlist yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Top 3 Bullish & Top 3 Cautious Setups -->
+<div class="grid cols-2" style="margin-top:16px">
+  <div class="card">
+    <h2>Top 3 Strongest Setups (20D)</h2>
+    <ul class="list-plain">
+    {% for r in top_bullish %}
+      <li style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+        <div>
+          <a href="{% url 'dashboard' %}?symbol={{ r.symbol }}" style="color:var(--text);text-decoration:none"><b>{{ r.symbol }}</b> <span class="tiny muted">{{ r.name }}</span></a>
+          <div class="tiny muted">{{ r.signalLabel }} ({{ r.gaugePct }}/100) · News: <span class="{% if r.sentiment.label == 'positive' %}up{% elif r.sentiment.label == 'negative' %}down{% endif %}">{{ r.sentiment.label }}</span> · Risk: {{ r.riskLevel }}</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-shrink:0">
+          <a class="link-btn" href="{% url 'anchor' %}?symbol={{ r.symbol }}" style="text-decoration:none">Ask Hana</a>
+          <a class="link-btn" href="{% url 'dashboard' %}?symbol={{ r.symbol }}" style="text-decoration:none">Open →</a>
+        </div>
+      </li>
+    {% empty %}<li class="muted">No setups available.</li>{% endfor %}
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>Top 3 Lagging / Cautious Setups (20D)</h2>
+    <ul class="list-plain">
+    {% for r in top_cautious %}
+      <li style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+        <div>
+          <a href="{% url 'dashboard' %}?symbol={{ r.symbol }}" style="color:var(--text);text-decoration:none"><b>{{ r.symbol }}</b> <span class="tiny muted">{{ r.name }}</span></a>
+          <div class="tiny muted">{{ r.signalLabel }} ({{ r.gaugePct }}/100) · News: <span class="{% if r.sentiment.label == 'positive' %}up{% elif r.sentiment.label == 'negative' %}down{% endif %}">{{ r.sentiment.label }}</span> · Risk: {{ r.riskLevel }}</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-shrink:0">
+          <a class="link-btn" href="{% url 'anchor' %}?symbol={{ r.symbol }}" style="text-decoration:none">Ask Hana</a>
+          <a class="link-btn" href="{% url 'dashboard' %}?symbol={{ r.symbol }}" style="text-decoration:none">Open →</a>
+        </div>
+      </li>
+    {% empty %}<li class="muted">No setups available.</li>{% endfor %}
+    </ul>
+  </div>
+</div>
+{% endblock %}

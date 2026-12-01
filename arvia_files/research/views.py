@@ -25,13 +25,13 @@ def _org(user):
 @require_GET
 def brief_api(request, symbol):
     try:
-        h = int(request.GET.get("horizon", 20))
+        h = max(1, min(120, int(request.GET.get("horizon", 20))))
         data = fusion.build_brief(symbol, h, include_news=request.GET.get("news", "1") != "0")
         data.pop("quote", None)
         return ok(data)
     except ArtifactsMissing as e:
         return err(str(e), 503)
-    except providers.DataUnavailable as e:
+    except (providers.DataUnavailable, ValueError) as e:
         return err(str(e), 404)
 
 
@@ -59,7 +59,7 @@ def brief_list(request):
 def brief_create(request):
     sym = normalise_symbol(request.POST.get("symbol", ""))
     try:
-        h = int(request.POST.get("horizon", 20))
+        h = max(1, min(120, int(request.POST.get("horizon", 20))))
         data = fusion.build_brief(sym, h)
         b = fusion.save_brief(data, request.user)
     except ArtifactsMissing as e:
@@ -74,7 +74,41 @@ def brief_create(request):
 @login_required
 def brief_detail(request, pk):
     b = get_object_or_404(ResearchBrief, pk=pk, organization=_org(request.user))
-    return render(request, "research/brief_detail.html", {"b": b, "nav": "research"})
+    fused = (b.signals or {}).get("fused") or {}
+    if fused.get("gauge_pct") is not None:
+        gauge_pct = fused["gauge_pct"]
+        signal_tier = fused["signal_tier"]
+        signal_label = fused["signal_label"]
+        components = fused.get("components", {})
+    else:
+        rel = (b.signals or {}).get("relation", {})
+        sent = (b.signals or {}).get("sentiment", {})
+        res = fusion.compute_fused_signal(
+            p_model=b.probability_up or 0.5,
+            dl_mean=b.probability_up or 0.5,
+            rel20=float(rel.get("rel_ret_20") or 0.0),
+            sec_rel=float(rel.get("sector_rel_20") or 0.0),
+            sent_score=float(sent.get("score") or 0.0),
+            sent_count=int(sent.get("count") or 0),
+            med_ens=0.68,
+            med_dl=0.55,
+        )
+        gauge_pct, signal_tier, signal_label = res["gauge_pct"], res["signal_tier"], res["signal_label"]
+        components = res["components"]
+    prob_pct = max(2, min(98, round((b.probability_up or 0.5) * 100)))
+    return render(
+        request,
+        "research/brief_detail.html",
+        {
+            "b": b,
+            "nav": "research",
+            "signal_tier": signal_tier,
+            "signal_label": signal_label,
+            "gauge_pct": gauge_pct,
+            "prob_pct": prob_pct,
+            "fused_components": components,
+        },
+    )
 
 
 @login_required

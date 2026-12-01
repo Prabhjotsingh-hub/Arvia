@@ -1,51 +1,102 @@
 {% extends "base.html" %}{% load humanize %}{% block title %}{{ b.symbol }} brief{% endblock %}
 {% block content %}
-<p class="small"><a href="{% url 'brief_list' %}" style="color:var(--accent)">← All briefs</a></p>
+<p class="small" style="margin-bottom:10px"><a href="{% url 'brief_list' %}" style="color:var(--accent)">← All briefs</a></p>
+
 <h1>{{ b.company }} <span class="muted mono" style="font-size:16px">{{ b.symbol }} · {{ b.sector }}</span></h1>
-<p class="lede">{{ b.horizon }}-trading-day research brief · data as of {{ b.as_of }} (close ₹{{ b.last_close|floatformat:2|intcomma }}) · generated {{ b.created_at|date:"d M Y H:i" }} by {{ b.created_by }} · model {{ b.model_version }}</p>
+<p class="lede">{{ b.horizon }}-trading-day brief · data as of {{ b.as_of }} (close ₹{{ b.last_close|floatformat:2|intcomma }}) · {{ b.created_at|date:"d M Y H:i" }} · <span class="pill {{ b.status }}">{{ b.get_status_display }}</span></p>
 
+<!-- Executive Summary -->
 <div class="card">
-  <div class="brief-hero">
-    <div>
-      <div class="metric-label">Directional view</div>
-      <div class="view-badge {{ b.view }}">{{ b.get_view_display }}</div>
-      <div class="conf-meter"><span style="width:{{ b.confidence }}%"></span></div>
-      <div class="small muted">Confidence {{ b.confidence|floatformat:1 }}% (calibrated P(higher close) = {% widthratio b.probability_up 1 100 %}%) · {{ b.model_agreement|floatformat:0 }}% model agreement · {% if b.high_conviction %}<span class="hc-tag">HIGH CONVICTION</span>{% else %}<span class="lc-tag">low conviction</span>{% endif %}</div>
-      <p style="margin-top:12px;line-height:1.7;font-size:14px">{{ b.summary }}</p>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+    <div class="view-badge tier-{{ signal_tier }}">{{ signal_label }}
+      {% if b.high_conviction %}<span class="hc-tag">high conviction</span>{% else %}<span class="lc-tag">low conviction</span>{% endif %}
     </div>
-    <dl class="kv">
-      <dt>Central estimate</dt><dd>₹{{ b.reference_price|floatformat:2|intcomma }}</dd>
-      <dt>80% range</dt><dd>₹{{ b.range_low|floatformat:0|intcomma }} – ₹{{ b.range_high|floatformat:0|intcomma }}</dd>
-      <dt>Expected return</dt><dd class="{% if b.expected_return >= 0 %}up{% else %}down{% endif %}">{{ b.expected_return|floatformat:2 }}%</dd>
-      <dt>Expected volatility</dt><dd>{{ b.expected_volatility|floatformat:1 }}%</dd>
-      <dt>Sentiment</dt><dd>{{ b.signals.sentiment.label }}{% if b.signals.sentiment.count %} ({{ b.signals.sentiment.score }}, n={{ b.signals.sentiment.count }}){% endif %}</dd>
-      <dt>Regime</dt><dd>{{ b.signals.relation.regime }}</dd>
-      <dt>Beta to NIFTY 50</dt><dd>{{ b.signals.relation.beta|default:"—" }}</dd>
-      <dt>Status</dt><dd><span class="pill {{ b.status }}">{{ b.get_status_display }}</span></dd>
-    </dl>
+    <div class="small muted">Fused score <b style="color:var(--text)">{{ gauge_pct }}/100</b> · Model odds {{ prob_pct }}% · {{ b.model_agreement|floatformat:0 }}% agreement</div>
+  </div>
+  <div class="signal-gauge-wrap">
+    <div class="signal-gauge-labels tiny muted"><span>Bearish</span><span>Balanced</span><span>Bullish</span></div>
+    <div class="signal-gauge"><span class="signal-gauge-center"></span><span class="signal-gauge-marker" style="left:{{ gauge_pct }}%"></span></div>
+  </div>
+  <div class="hana-context-chips" style="margin-top:6px">
+    <span class="pill {% if fused_components.forecast_pts >= 0 %}pos{% else %}neg{% endif %}">Models vs Peers: {{ fused_components.forecast_pts|stringformat:"+.1f" }}</span>
+    <span class="pill {% if fused_components.trend_pts >= 0 %}pos{% else %}neg{% endif %}">vs NIFTY/Sector: {{ fused_components.trend_pts|stringformat:"+.1f" }}</span>
+    <span class="pill {% if fused_components.news_pts > 0 %}pos{% elif fused_components.news_pts < 0 %}neg{% endif %}">News Mood: {{ fused_components.news_pts|stringformat:"+.1f" }}</span>
+  </div>
+  <p style="line-height:1.65;font-size:14px;margin:10px 0 12px">{{ b.summary }}</p>
+
+  <div class="brief-metrics-strip" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+    <div class="brief-metric"><span class="brief-metric-label">80% Range</span><span class="mono">₹{{ b.range_low|floatformat:0|intcomma }} – ₹{{ b.range_high|floatformat:0|intcomma }}</span></div>
+    <div class="brief-metric"><span class="brief-metric-label">Expected Move</span><span class="mono {% if b.expected_return >= 0.05 %}up{% elif b.expected_return <= -0.05 %}down{% endif %}">{% if b.expected_return > -0.05 and b.expected_return < 0.05 %}Flat{% else %}{{ b.expected_return|floatformat:1 }}%{% endif %} (₹{{ b.reference_price|floatformat:0|intcomma }})</span></div>
+    <div class="brief-metric"><span class="brief-metric-label">Volatility ({{ b.horizon }}D)</span><span class="mono">{{ b.expected_volatility|floatformat:1 }}%</span></div>
+    <div class="brief-metric"><span class="brief-metric-label">Mood &amp; Regime</span><span>{{ b.signals.sentiment.label }}{% if b.signals.relation.beta %} · β {{ b.signals.relation.beta }}{% endif %}</span></div>
   </div>
 </div>
 
-<div class="grid cols-2" style="margin-top:16px">
-  <div class="card"><h2>Reasoning</h2><ul class="list-plain">{% for r in b.reasoning %}<li>{{ r }}</li>{% endfor %}</ul></div>
-  <div class="card"><h2>Risks</h2><ul class="list-plain">{% for r in b.risks %}<li class="risk-item"><span class="pill {{ r.level }}">{{ r.level }}</span><span><b>{{ r.title }}.</b> {{ r.detail }}</span></li>{% endfor %}</ul></div>
+<!-- Prominent Brief View Type Switcher -->
+<div class="brief-type-bar" role="tablist" aria-label="Brief review type">
+  <span class="brief-type-label">View:</span>
+  <button type="button" class="brief-type-btn active" data-view="summary">Quick Summary</button>
+  <button type="button" class="brief-type-btn" data-view="drivers">Drivers &amp; Risks (Full)</button>
+  <button type="button" class="brief-type-btn" data-view="models">Models &amp; News</button>
+  <button type="button" class="brief-type-btn" data-view="full">Full Report</button>
 </div>
-<div class="grid cols-2" style="margin-top:16px">
-  <div class="card"><h2>Risk-mitigation considerations</h2><ul class="list-plain">{% for m in b.mitigations %}<li>{{ m }}</li>{% endfor %}</ul></div>
-  <div class="card"><h2>Model outputs ({{ b.horizon }}d)</h2>
-    <table class="data"><thead><tr><th>Model</th><th class="num">P(up)</th><th class="num">Return</th><th class="num">Vol</th><th class="num">Price</th></tr></thead><tbody>
-    {% for name, p in b.model_outputs.items %}<tr {% if name == "Ensemble" %}class="ens"{% endif %}><td>{{ name }}</td><td class="num">{% widthratio p.probUp 1 100 %}%</td><td class="num">{{ p.priceReturn }}%</td><td class="num">{{ p.volatility }}%</td><td class="num">₹{{ p.pricePred }}</td></tr>{% endfor %}
-    </tbody></table>
-    {% if b.signals.sentiment.headlines %}<h3 style="margin-top:14px">Headlines considered</h3>
-      {% for h in b.signals.sentiment.headlines %}<div class="headline"><span class="pill">{{ h.sentiment.score }}</span><a href="{{ h.url }}" target="_blank" rel="noopener">{{ h.title }}</a></div>{% endfor %}{% endif %}
+
+<!-- View 1: Quick Summary -->
+<div id="view-summary" class="brief-section" style="margin-top:16px">
+  <div class="grid cols-2">
+    <div class="card">
+      <h2>Top Drivers</h2>
+      <ul class="list-plain">{% for r in b.reasoning|slice:":3" %}<li>{{ r }}</li>{% endfor %}</ul>
+    </div>
+    <div class="card">
+      <h2>Top Risks</h2>
+      <ul class="list-plain">{% for r in b.risks|slice:":3" %}<li class="risk-item"><span class="pill {{ r.level }}">{{ r.level }}</span><span><b>{{ r.title }}.</b> {{ r.detail }}</span></li>{% endfor %}</ul>
+    </div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h2>Key Takeaways &amp; Sizing</h2>
+    <ul class="list-plain">{% for m in b.mitigations|slice:":3" %}<li>{{ m }}</li>{% endfor %}</ul>
   </div>
 </div>
 
+<!-- View 2: Drivers & Risks (Full) -->
+<div id="view-drivers" class="brief-section" style="display:none;margin-top:16px">
+  <div class="grid cols-2">
+    <div class="card"><h2>Full Reasoning</h2><ul class="list-plain">{% for r in b.reasoning %}<li>{{ r }}</li>{% endfor %}</ul></div>
+    <div class="card"><h2>All Risks</h2><ul class="list-plain">{% for r in b.risks %}<li class="risk-item"><span class="pill {{ r.level }}">{{ r.level }}</span><span><b>{{ r.title }}.</b> {{ r.detail }}</span></li>{% endfor %}</ul></div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h2>Risk-Mitigation Checklist</h2>
+    <ul class="list-plain">{% for m in b.mitigations %}<li>{{ m }}</li>{% endfor %}</ul>
+  </div>
+</div>
+
+<!-- View 3: Models & News -->
+<div id="view-models" class="brief-section" style="display:none;margin-top:16px">
+  <div class="grid cols-2">
+    <div class="card">
+      <h2>Model Outputs ({{ b.horizon }}D)</h2>
+      <table class="data"><thead><tr><th>Model</th><th class="num">P(up)</th><th class="num">Return</th><th class="num">Vol</th><th class="num">Price</th></tr></thead><tbody>
+      {% for name, p in b.model_outputs.items %}<tr {% if name == "Ensemble" %}class="ens"{% endif %}><td>{{ name }}</td><td class="num">{% widthratio p.probUp 1 100 %}%</td><td class="num">{% if p.priceReturn > -0.05 and p.priceReturn < 0.05 %}<span class="muted">Flat</span>{% else %}{{ p.priceReturn }}%{% endif %}</td><td class="num">{{ p.volatility }}%</td><td class="num">₹{{ p.pricePred }}</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+    <div class="card">
+      <h2>Headlines Considered</h2>
+      {% if b.signals.sentiment.headlines %}
+        {% for h in b.signals.sentiment.headlines %}<div class="headline"><span class="pill">{{ h.sentiment.score }}</span><a href="{{ h.url }}" target="_blank" rel="noopener">{{ h.title }}</a></div>{% endfor %}
+      {% else %}
+        <p class="small muted">No recent headlines were available for this brief.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Analyst Review -->
 <div class="card" style="margin-top:16px">
   <h2>Analyst review (human-in-the-loop)</h2>
   {% if b.status == 'draft' %}
   <form method="post" action="{% url 'brief_review' b.pk %}">{% csrf_token %}
-    <textarea class="field" name="note" rows="3" style="width:100%" placeholder="Review note — what you checked, what you disagree with…"></textarea>
+    <textarea class="field" name="note" rows="2" style="width:100%" placeholder="Review note — what you checked, what you disagree with…"></textarea>
     <div class="form-row" style="margin-top:10px">
       <button class="btn ok" name="decision" value="approved">Approve brief</button>
       <button class="btn danger" name="decision" value="rejected">Reject brief</button>
@@ -58,4 +109,22 @@
   {% endif %}
   <div class="fixed-disclosure">{{ b.disclosure }}</div>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const btns = document.querySelectorAll('.brief-type-btn');
+  const sum = document.getElementById('view-summary');
+  const drv = document.getElementById('view-drivers');
+  const mod = document.getElementById('view-models');
+  function applyView(v) {
+    btns.forEach((b) => b.classList.toggle('active', b.dataset.view === v));
+    sum.style.display = v === 'summary' ? '' : 'none';
+    drv.style.display = (v === 'drivers' || v === 'full') ? '' : 'none';
+    mod.style.display = (v === 'models' || v === 'full') ? '' : 'none';
+  }
+  btns.forEach((b) => b.addEventListener('click', () => applyView(b.dataset.view)));
+  applyView('summary');
+})();
+</script>
 {% endblock %}

@@ -139,7 +139,7 @@ ARVIA_USE_YFINANCE = env_bool("ARVIA_USE_YFINANCE", True)
 ARVIA_NEWS_ENABLED = env_bool("ARVIA_NEWS_ENABLED", True)
 
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
-OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "llama3:8b")
+OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3.5:4b-q4_K_M")
 ANCHOR_TTS_VOICE = os.environ.get("ANCHOR_TTS_VOICE", "en-IN-NeerjaNeural")
 
 ARVIA_DISCLOSURE = (

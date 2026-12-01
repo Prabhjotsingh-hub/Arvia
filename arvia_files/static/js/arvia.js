@@ -23,9 +23,28 @@ const A = (window.A = {
   debounce(fn, ms = 300) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; },
   chartDefaults() {
     if (!window.Chart) return;
-    Chart.defaults.color = '#7A8699';
-    Chart.defaults.borderColor = '#1C2333';
+    const cs = getComputedStyle(document.documentElement);
+    Chart.defaults.color = cs.getPropertyValue('--text-dim').trim() || '#7A8699';
+    Chart.defaults.borderColor = cs.getPropertyValue('--border').trim() || '#1C2333';
     Chart.defaults.font.family = "'Inter', sans-serif";
     Chart.defaults.font.size = 11;
   },
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('theme-toggle');
+  if (!btn) return;
+  const syncLabel = () => {
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    btn.textContent = isLight ? '☾' : '☀';
+    btn.title = isLight ? 'Switch to dark mode' : 'Switch to light mode';
+  };
+  syncLabel();
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('arvia-theme', next);
+    syncLabel();
+    A.chartDefaults();
+  });
 });
