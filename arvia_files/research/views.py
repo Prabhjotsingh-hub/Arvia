@@ -122,7 +122,10 @@ def brief_review(request, pk):
     if b.created_by_id == request.user.id and request.user.profile.role != "admin":
         messages.error(request, "Four-eyes rule: a brief must be reviewed by someone other than its creator.")
         return redirect("brief_detail", pk=pk)
-    b.status, b.reviewer, b.review_note, b.reviewed_at = decision, request.user, request.POST.get("note", ""), timezone.now()
+    b.status = decision
+    b.reviewer = request.user
+    b.review_note = request.POST.get("note", "")
+    b.reviewed_at = timezone.now()
     b.save()
     messages.success(request, f"Brief {decision}.")
     return redirect("brief_detail", pk=pk)

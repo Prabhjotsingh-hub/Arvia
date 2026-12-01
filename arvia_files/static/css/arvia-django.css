@@ -1,25 +1,11 @@
-.topbar { position: sticky; top: 0; height: 64px; }
-.topnav { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
-.topnav a {
-  color: var(--text-dim); text-decoration: none; font-size: 13px; font-weight: 500;
-  padding: 7px 12px; border-radius: var(--radius-input); transition: all .15s;
-}
-.topnav a:hover { color: var(--text); background: var(--surface-2); }
-.topnav a.active { color: var(--accent); background: var(--accent-soft); }
 .user-menu { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-dim); }
 .user-menu form { display: inline; }
 .link-btn { background: none; border: 1px solid var(--border); color: var(--text-dim); border-radius: 6px;
   padding: 5px 10px; font-size: 12px; cursor: pointer; }
 .link-btn:hover { color: var(--text); border-color: var(--text-dim); }
-
-.app-body {
-  display: grid; grid-template-columns: 260px 1fr 340px; grid-template-areas: "rail main news";
-  min-height: calc(100vh - 64px);
-}
-@media (max-width: 1100px) {
-  .app-body { grid-template-columns: 1fr; grid-template-areas: "main" "news" "rail"; }
-  .topnav { display: none; }
-}
+.topnav { display: flex; gap: 4px; align-items: center; }
+.topnav a { color: var(--text-dim); text-decoration: none; transition: all .15s; }
+.topnav a:hover { color: var(--text); background: var(--surface-2); }
 .page { max-width: 1280px; margin: 0 auto; padding: 24px 28px 60px; }
 .page h1 { font-family: var(--font-display); font-size: 26px; margin-bottom: 4px; }
 .page .lede { color: var(--text-dim); font-size: 14px; margin-bottom: 22px; max-width: 900px; }
@@ -178,6 +164,9 @@ body {
 
 /* Compact Kite-style Topbar */
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
   height: 54px;
   padding: 0 18px;
   background: var(--surface);

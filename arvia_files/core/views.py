@@ -1,7 +1,8 @@
 from decimal import Decimal, InvalidOperation
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
@@ -39,6 +40,14 @@ def disclosure(request):
         p.accepted_disclosure_at = timezone.now()
         p.save(update_fields=["accepted_disclosure_at"])
     return render(request, "core/disclosure.html", {"nav": "about"})
+
+
+def csrf_failure(request, reason=""):
+    """Redirect cleanly instead of showing Django's 403 CSRF page on stale tabs/back navigation."""
+    if getattr(request, "user", None) and request.user.is_authenticated:
+        return redirect("dashboard")
+    messages.info(request, "Session refreshed — please sign in again.")
+    return redirect("login")
 
 
 @api_login_required

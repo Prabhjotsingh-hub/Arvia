@@ -18,21 +18,25 @@ from core.api import api_login_required, body, err, ok
 from forecasting.ml.inference import ArtifactsMissing, get_forecaster
 from market import news, providers, services
 from market.universe import DEFAULT_WATCHLIST, STOCKS, company_name, sector_of
-from research.fusion import compute_fused_signal, universe_baseline
+from research.fusion import compute_fused_signal, panel_relative_returns, universe_baseline
 
 log = logging.getLogger("arvia.anchor")
 
-SYSTEM_PROMPT = """You are Hana, the AI research anchor of ARVIA. The chat UI already renders an interactive chart and data table from ARVIA DATA right above your message, so DO NOT repeat every raw number or draw markdown tables.
+SYSTEM_PROMPT = """You are Hana, the AI research anchor of ARVIA. The chat UI already renders an
+interactive chart and data table from ARVIA DATA right above your message, so DO NOT repeat every
+raw number or draw markdown tables.
 
 Hard rules:
 1. Use ONLY the facts in ARVIA DATA below. Never invent prices, dates or figures.
 2. Never tell the user to buy, sell or hold, and never give personalised investment advice.
-3. Reply in 2 to 3 short, crisp plain-English sentences (under 60 words total) covering only the main takeaway, confidence/conviction, and key risk — ideal for both quick reading and voice playback.
+3. Reply in 2 to 3 short, crisp plain-English sentences (under 60 words total) covering only the
+   main takeaway, confidence/conviction, and key risk — ideal for quick reading and voice.
 4. All prices are Indian NSE stocks in Indian Rupees (₹ / INR). ALWAYS use ₹ (e.g., ₹1,350) and NEVER use $ or USD.
 """
 
 
 _NAME_INDEX = None
+_SKIP_FIRST_WORDS = {"bank", "india", "indian", "state", "power", "tata", "adani", "bajaj"}
 
 
 def _symbols_in(text: str) -> list[str]:
@@ -42,7 +46,7 @@ def _symbols_in(text: str) -> list[str]:
         for sym, (name, _) in STOCKS.items():
             idx[sym.lower()] = sym
             first = re.sub(r"[^a-z ]", "", name.lower()).split()
-            if first and len(first[0]) > 3 and first[0] not in {"bank", "india", "indian", "state", "power", "tata", "adani", "bajaj"}:
+            if first and len(first[0]) > 3 and first[0] not in _SKIP_FIRST_WORDS:
                 idx.setdefault(first[0], sym)
             idx[re.sub(r"\s+(ltd|limited)$", "", name.lower())] = sym
         idx.update({"tata motors": "TMPV", "tatamotors": "TMPV", "airtel": "BHARTIARTL", "sbi": "SBIN",
@@ -59,11 +63,19 @@ def _symbols_in(text: str) -> list[str]:
 
 def build_context(question: str, focus: str | None = None, history_len: int = 1) -> dict:
     q_low = question.lower()
-    is_discovery = bool(re.search(r"\b(which stock|best stock|top|buy|setups|recommend|ideas|strongest|screener)\b", q_low))
+    is_discovery = bool(
+        re.search(r"\b(which stock|best stock|top|buy|setups|recommend|ideas|strongest|screener)\b", q_low)
+    )
     is_market_q = bool(re.search(r"\b(market|nifty|sector|close brief|india vix)\b", q_low))
     is_followup_pronoun = bool(re.search(r"\b(it|its|this stock|that stock|risk|news)\b", q_low))
     wants_accuracy = bool(re.search(r"\b(accura|reliab|holdout|hold-out|backtest|track record|model)\b", q_low))
-    wants_chart_kw = bool(re.search(r"\b(outlook|forecast|chart|graph|visual|brief|compare|vs|5d|20d|60d|horizon|target|range|strongest|top|market|sector|close)\b", q_low))
+    wants_chart_kw = bool(
+        re.search(
+            r"\b(outlook|forecast|chart|graph|visual|brief|compare|vs|5d|20d|60d|"
+            r"horizon|target|range|strongest|top|market|sector|close)\b",
+            q_low,
+        )
+    )
 
     ctx = {"market": None, "stocks": [], "accuracy": {}, "show_chart": False}
     syms = _symbols_in(question)
@@ -119,9 +131,7 @@ def build_context(question: str, focus: str | None = None, history_len: int = 1)
                 }
             except Exception:
                 sent_info = {"label": "no news", "score": 0.0, "count": 0, "top_headline": ""}
-            prow = last_rows.loc[s] if s in last_rows.index else None
-            rel20 = float(prow.get("Rel_Ret_20", 0.0)) * 100 if prow is not None and not math.isnan(prow.get("Rel_Ret_20", 0.0)) else 0.0
-            sec_rel = float(prow.get("Sec_Rel_Ret_20", 0.0)) * 100 if prow is not None and not math.isnan(prow.get("Sec_Rel_Ret_20", 0.0)) else 0.0
+            rel20, sec_rel = panel_relative_returns(last_rows, s)
             entry = {"symbol": s, "name": company_name(s), "sector": sector_of(s), "close": q["price"],
                      "changePct": q["changePct"], "asOf": q["asOf"], "sentiment": sent_info, "forecasts": {}}
             for h in (5, 20, 60):
@@ -143,7 +153,9 @@ def build_context(question: str, focus: str | None = None, history_len: int = 1)
                     center = e["pricePred"]
                     entry["forecasts"][f"{h}d"] = {
                         "probability_higher": round(100 * e["probUp"], 1), "high_conviction": e["highConviction"],
-                        "gauge_pct": fused["gauge_pct"], "signal_tier": fused["signal_tier"], "signal_label": fused["signal_label"],
+                        "gauge_pct": fused["gauge_pct"],
+                        "signal_tier": fused["signal_tier"],
+                        "signal_label": fused["signal_label"],
                         "expected_return_pct": e["priceReturn"], "volatility_pct": e["volatility"],
                         "volatility_annual": e["volatilityAnnual"],
                         "central_price": center,
@@ -156,9 +168,11 @@ def build_context(question: str, focus: str | None = None, history_len: int = 1)
         for h in ("5", "20", "60"):
             m = fc.metrics.get("Ensemble", {}).get(h)
             if m:
-                ctx["accuracy"][f"{h}d"] = {"holdout_accuracy_pct": round(100 * m["accuracy"], 1),
-                                            "high_conviction_accuracy_pct": round(100 * (m.get("high_conf_accuracy") or 0), 1),
-                                            "holdout_period": f"{fc.meta['splits']['test_start']} to {fc.meta['labelled_end']}"}
+                ctx["accuracy"][f"{h}d"] = {
+                    "holdout_accuracy_pct": round(100 * m["accuracy"], 1),
+                    "high_conviction_accuracy_pct": round(100 * (m.get("high_conf_accuracy") or 0), 1),
+                    "holdout_period": f"{fc.meta['splits']['test_start']} to {fc.meta['labelled_end']}",
+                }
 
     ctx["show_chart"] = bool(
         len(ctx["stocks"]) >= 2
@@ -184,10 +198,11 @@ def offline_answer(question: str, ctx: dict) -> str:
                 sent = s.get("sentiment", {})
                 sent_txt = f" News mood is {sent['label']} ({sent['count']} headlines)." if sent.get("count") else ""
                 parts.append(
-                    f"{s['symbol']} has a {f20['signal_label'].lower()} (fused score {f20['gauge_pct']}/100, {conv}) over 20 days, "
+                    f"{s['symbol']} has a {f20['signal_label'].lower()} "
+                    f"(fused score {f20['gauge_pct']}/100, {conv}) over 20 days, "
                     f"with a likely ₹{f20['price_low']:,.0f}–₹{f20['price_high']:,.0f} range.{sent_txt}"
                 )
-        parts.append("Check the visual summary above for 5D/20D/60D odds and risk levels (educational only, not advice).")
+        parts.append("Check the visual summary above for 5D/20D/60D odds and risk (educational only).")
         return " ".join(parts)
     if ctx["market"]:
         return f"{ctx['market']['headline']} Ask about any tracked NSE stock for a quick visual forecast."

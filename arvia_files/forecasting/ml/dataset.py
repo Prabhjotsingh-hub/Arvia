@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .features import HORIZONS, LOOKBACK, build_panel, feature_columns
+from .features import LOOKBACK, build_panel
 
 log = logging.getLogger("arvia.forecasting")
 

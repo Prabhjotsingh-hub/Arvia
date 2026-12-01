@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 
 import numpy as np
 import requests
@@ -65,6 +66,18 @@ def universe_baseline(fc, horizon: int) -> dict:
     return out
 
 
+def panel_relative_returns(last_rows, sym: str) -> tuple[float, float]:
+    """Return NaN-safe 20-day relative returns (vs NIFTY 50, vs sector) in percentage points."""
+    if last_rows is None or sym not in last_rows.index:
+        return 0.0, 0.0
+    prow = last_rows.loc[sym]
+    r20 = prow.get("Rel_Ret_20", 0.0)
+    s20 = prow.get("Sec_Rel_Ret_20", 0.0)
+    rel20 = float(r20) * 100.0 if not np.isnan(r20) else 0.0
+    sec_rel = float(s20) * 100.0 if not np.isnan(s20) else 0.0
+    return rel20, sec_rel
+
+
 def compute_fused_signal(
     p_model: float,
     dl_mean: float,
@@ -112,7 +125,8 @@ def _polish_summary_with_ollama(
     fallback: str,
 ) -> tuple[str, str]:
     """Rewrite the brief summary into 2 plain-English sentences using a small local Ollama model."""
-    cache_key = f"arvia:brief_summary:{sym}:{horizon}:{as_of}:{view}:{round(p_fused, 3)}"
+    safe_view = re.sub(r"[^A-Za-z0-9_.-]+", "_", view)
+    cache_key = f"arvia:brief_summary:{sym}:{horizon}:{as_of}:{safe_view}:{round(p_fused, 3)}"
     cached = cache.get(cache_key)
     if cached:
         return cached, "llm"
@@ -132,7 +146,12 @@ def _polish_summary_with_ollama(
     try:
         r = requests.post(
             f"{url}/api/generate",
-            json={"model": model, "prompt": prompt, "stream": False, "options": {"temperature": 0.2, "num_predict": 110}},
+            json={
+                "model": model,
+                "prompt": prompt,
+                "stream": False,
+                "options": {"temperature": 0.2, "num_predict": 110},
+            },
             timeout=4,
         )
         if r.status_code == 200:
@@ -169,7 +188,11 @@ def build_brief(symbol: str, horizon: int = 20, include_news: bool = True) -> di
     p_model = ens["probUp"]
     high_conv = ens["highConviction"]
 
-    nws = news.fetch_headlines(sym) if include_news else {"status": "skipped", "items": [], "aggregate": {"score": 0, "count": 0, "label": "unavailable"}}
+    nws = (
+        news.fetch_headlines(sym)
+        if include_news
+        else {"status": "skipped", "items": [], "aggregate": {"score": 0, "count": 0, "label": "unavailable"}}
+    )
     agg = nws["aggregate"]
     s_weight = min(1.0, agg.get("count", 0) / 5.0)
     shift = SENTIMENT_MAX_SHIFT * agg.get("score", 0.0) * s_weight
@@ -241,7 +264,10 @@ def build_brief(symbol: str, horizon: int = 20, include_news: bool = True) -> di
             reasoning.append(f"Supports an upward bias: {f['label']} ({f['value']}).")
         for f in exp["opposing"][:3]:
             reasoning.append(f"Weighs against an upward bias: {f['label']} ({f['value']}).")
-    reasoning.append(f"1-month performance relative to NIFTY 50: {_pct(rel20)}; relative to its sector index: {_pct(sec_rel)}.")
+    reasoning.append(
+        f"1-month performance relative to NIFTY 50: {_pct(rel20)}; "
+        f"relative to its sector index: {_pct(sec_rel)}."
+    )
     reasoning.append(f"Market regime is {REGIMES[regime]}; NIFTY 50 is {_pct(mkt_trend)} versus its 200-day average.")
     if agg.get("count"):
         shift_note = f" (shifting the view by {100 * shift:+.1f} pp)" if abs(100 * shift) >= 0.1 else ""
@@ -252,8 +278,10 @@ def build_brief(symbol: str, horizon: int = 20, include_news: bool = True) -> di
     if tr:
         extra = (f"; {100 * tr['high_conf_accuracy']:.1f}% on its {tr['high_conf_n']} high-conviction calls"
                  if tr.get("high_conf_accuracy") is not None else "")
-        reasoning.append(f"Stock-specific track record: on {tr['n']} hold-out days ({tr['from']} → {tr['to']}) the "
-                         f"ensemble's {anchor_h}-day direction for {sym} was right {100 * tr['accuracy']:.1f}% of the time{extra}.")
+        reasoning.append(
+            f"Stock-specific track record: on {tr['n']} hold-out days ({tr['from']} → {tr['to']}) the "
+            f"ensemble's {anchor_h}-day direction for {sym} was right {100 * tr['accuracy']:.1f}%{extra}."
+        )
     if hist_acc:
         reasoning.append(f"On the untouched 2024–{meta['asOf'][:4]} hold-out, ensemble {anchor_h}-day calls at this "
                          f"conviction level were directionally right {100 * hist_acc:.1f}% of the time.")
@@ -262,12 +290,16 @@ def build_brief(symbol: str, horizon: int = 20, include_news: bool = True) -> di
     if custom_horizon:
         risks.append({"level": "medium", "title": "Custom horizon scaling", "detail": custom_warning})
     if not gate_ok and metrics:
-        risks.append({"level": "high", "title": "Model-risk gate",
-                      "detail": f"{horizon}-day directional calls did not show skill on the 2024+ hold-out (AUC "
-                                f"{metrics.get('auc', 0):.3f}; high-conviction accuracy "
-                                f"{100 * (metrics.get('high_conf_accuracy') or 0):.1f}% vs a {100 * metrics.get('baseline_accuracy', 0):.1f}% "
-                                "base rate), so the direction is shown for transparency only and cannot set the view. "
-                                "Use the volatility range."})
+        risks.append({
+            "level": "high",
+            "title": "Model-risk gate",
+            "detail": (
+                f"{horizon}-day directional calls did not show skill on the 2024+ hold-out (AUC "
+                f"{metrics.get('auc', 0):.3f}; high-conviction accuracy "
+                f"{100 * (metrics.get('high_conf_accuracy') or 0):.1f}% vs "
+                f"{100 * metrics.get('baseline_accuracy', 0):.1f}% base rate), so use the volatility range."
+            ),
+        })
     vol_annual = ens["volatilityAnnual"]
     risks.append({"level": "high" if vol_annual > 35 else "medium" if vol_annual > 22 else "low",
                   "title": "Price volatility",
@@ -297,8 +329,11 @@ def build_brief(symbol: str, horizon: int = 20, include_news: bool = True) -> di
                       "detail": f"The stock is {dd:.1f}% below its 52-week high; trend-following signals can whipsaw."})
     if pr.get("most_correlated") and pr["most_correlated"][0]["corr"] > 0.6:
         m = pr["most_correlated"][0]
-        risks.append({"level": "low", "title": "Concentration",
-                      "detail": f"Moves closely with {m['symbol']} (ρ = {m['corr']:.2f}); holding both adds little diversification."})
+        risks.append({
+            "level": "low",
+            "title": "Concentration",
+            "detail": f"Moves closely with {m['symbol']} (ρ = {m['corr']:.2f}); holding both adds little diversification.",
+        })
     stale_days = (np.datetime64(timezone.localdate()) - np.datetime64(meta["asOf"])).astype(int)
     if stale_days > 5:
         risks.append({"level": "medium", "title": "Data staleness",
@@ -309,17 +344,26 @@ def build_brief(symbol: str, horizon: int = 20, include_news: bool = True) -> di
 
     atr = float(row.get("ATR_pct", 0.02)) * close
     mitigations = [
-        f"Size any exposure so that a one-sigma {horizon}-day move (≈₹{close * hvol:,.0f} per share) fits the mandate's risk budget.",
-        f"Use review levels rather than fixed targets: re-examine the thesis if price closes beyond "
-        f"₹{close - 2 * atr:,.0f} / ₹{close + 2 * atr:,.0f} (±2× ATR).",
+        (
+            f"Size any exposure so a one-sigma {horizon}-day move (≈₹{close * hvol:,.0f}/share) "
+            "fits the mandate's risk budget."
+        ),
+        (
+            f"Use review levels rather than fixed targets: re-examine the thesis if price closes beyond "
+            f"₹{close - 2 * atr:,.0f} / ₹{close + 2 * atr:,.0f} (±2× ATR)."
+        ),
     ]
     if pr.get("least_correlated"):
         names = ", ".join(f"{p['symbol']} (ρ {p['corr']:.2f})" for p in pr["least_correlated"][:2])
         mitigations.append(f"For portfolio-level diversification, the least-correlated pilot names are {names}.")
     if pr.get("beta"):
         mitigations.append(f"Market risk can be neutralised with a beta-adjusted index hedge (β ≈ {pr['beta']:.2f}).")
-    mitigations.append("Check scheduled corporate events (results, record dates) before acting — they are not modelled.")
-    mitigations.append("A licensed analyst must review and approve this brief before it informs any client communication.")
+    mitigations.append(
+        "Check scheduled corporate events (results, record dates) before acting — they are not modelled."
+    )
+    mitigations.append(
+        "A licensed analyst must review and approve this brief before it informs any client communication."
+    )
 
     view_txt = {
         "positive": "a modest positive lean",
@@ -366,7 +410,8 @@ def build_brief(symbol: str, horizon: int = 20, include_news: bool = True) -> di
         "expected_return": exp_ret_val, "expected_volatility": exp_vol_val,
         "volatility_annual": vol_annual, "reference_price": round(center, 2),
         "range_low": round(float(lo), 2), "range_high": round(float(hi), 2),
-        "summary": summary, "summary_source": summary_source, "reasoning": reasoning, "risks": risks, "mitigations": mitigations,
+        "summary": summary, "summary_source": summary_source,
+        "reasoning": reasoning, "risks": risks, "mitigations": mitigations,
         "signals": {
             "forecast": {"p_up": p_model, "high_conviction": high_conv, "agreement": ens["agreement"]},
             "sentiment": {**agg, "shift_pp": round(100 * shift, 2), "status": nws.get("status"),

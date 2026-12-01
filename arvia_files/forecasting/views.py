@@ -147,7 +147,11 @@ def _stock_backtest(fc, sym: str, h: int, panel=None):
             bh_eq *= (1.0 + r)
             if p_up >= 0.5:
                 strat_eq *= (1.0 + r - 0.002)
-            equity.append({"date": str(dates[pos + h].date()), "strategy": round(strat_eq, 4), "buy_hold": round(bh_eq, 4)})
+            equity.append({
+                "date": str(dates[pos + h].date()),
+                "strategy": round(strat_eq, 4),
+                "buy_hold": round(bh_eq, 4),
+            })
             pos += h
         strat_ret = round((strat_eq - 1.0) * 100, 1)
         bh_ret = round((bh_eq - 1.0) * 100, 1)
@@ -267,8 +271,7 @@ def _fetch_sentiment_batch(symbols: list[str], timeout_sec: float = 5.0) -> dict
 
 def scan_universe(horizon: int = 20):
     """Batch-score all coverage stocks with the unified 3-module Fused Signal and news sentiment."""
-    import numpy as np
-    from research.fusion import compute_fused_signal, universe_baseline
+    from research.fusion import compute_fused_signal, panel_relative_returns, universe_baseline
 
     fc = get_forecaster()
     if not fc.ready:
@@ -299,9 +302,7 @@ def scan_universe(horizon: int = 20):
         sent = sentiments.get(sym, {"score": 0.0, "count": 0, "label": "neutral"})
         sent_score = float(sent.get("score") or 0.0)
         sent_count = int(sent.get("count") or 0)
-        prow = last_rows.loc[sym] if sym in last_rows.index else None
-        rel20 = float(prow.get("Rel_Ret_20", 0.0)) * 100 if prow is not None and not np.isnan(prow.get("Rel_Ret_20", 0.0)) else 0.0
-        sec_rel = float(prow.get("Sec_Rel_Ret_20", 0.0)) * 100 if prow is not None and not np.isnan(prow.get("Sec_Rel_Ret_20", 0.0)) else 0.0
+        rel20, sec_rel = panel_relative_returns(last_rows, sym)
 
         fused = compute_fused_signal(
             p_model=p_up,

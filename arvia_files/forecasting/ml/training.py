@@ -13,8 +13,9 @@ from scipy.stats import spearmanr
 from sklearn.isotonic import IsotonicRegression
 from sklearn.metrics import brier_score_loss, roc_auc_score
 
-from .dataset import (HORIZONS, LOOKBACK, SPLITS, Scaler, SequenceStore, feature_columns,
-                      load_json, purged_masks, ret_scale, save_json, targets_for)
+from .dataset import (LOOKBACK, SPLITS, Scaler, SequenceStore, purged_masks,
+                      ret_scale, save_json, targets_for)
+from .features import HORIZONS, feature_columns
 
 log = logging.getLogger("arvia.forecasting")
 
