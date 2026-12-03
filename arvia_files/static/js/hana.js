@@ -164,18 +164,23 @@ function renderVisualCard(ctx, slot) {
         });
       } else {
         const s = stocks[0];
-        const scores = ['5d', '20d', '60d'].map((k) => s.forecasts?.[k]?.gauge_pct ?? 50);
-        const vols = ['5d', '20d', '60d'].map((k) => s.forecasts?.[k]?.volatility_pct ?? 0);
+        const f5 = s.forecasts?.['5d'] || {}, f20 = s.forecasts?.['20d'] || {}, f60 = s.forecasts?.['60d'] || {};
+        const path = [s.close, f5.central_price ?? s.close, f20.central_price ?? s.close, f60.central_price ?? s.close];
+        const hi = [s.close, f5.price_high ?? s.close, f20.price_high ?? s.close, f60.price_high ?? s.close];
+        const lo = [s.close, f5.price_low ?? s.close, f20.price_low ?? s.close, f60.price_low ?? s.close];
+        const up = (f20.gauge_pct ?? 50) >= 54, dn = (f20.gauge_pct ?? 50) <= 46;
+        const lineCol = up ? '#4caf50' : dn ? '#df514c' : '#387ed1';
         new Chart(document.getElementById(cid), {
-          type: 'bar',
+          type: 'line',
           data: {
-            labels: ['5D', '20D', '60D'],
+            labels: ['Today', '5D', '20D', '60D'],
             datasets: [
-              { label: `${s.symbol} Fused Score`, data: scores, backgroundColor: scores.map((v) => v >= 54 ? '#4caf50' : v <= 46 ? '#df514c' : '#387ed1'), borderRadius: 4 },
-              { label: 'Expected Move ±Vol %', data: vols, backgroundColor: 'rgba(139,148,158,0.45)', borderRadius: 4 },
+              { label: `${s.symbol} Predicted Price (₹)`, data: path, borderColor: lineCol, backgroundColor: lineCol, borderWidth: 2.5, tension: 0.25, pointRadius: 4 },
+              { label: '80% High', data: hi, borderColor: 'rgba(76,175,80,0.55)', borderDash: [4, 4], borderWidth: 1.5, pointRadius: 0, fill: '+1', backgroundColor: 'rgba(56,126,209,0.08)' },
+              { label: '80% Low', data: lo, borderColor: 'rgba(223,81,76,0.55)', borderDash: [4, 4], borderWidth: 1.5, pointRadius: 0 },
             ],
           },
-          options: { maintainAspectRatio: false, scales: { y: { min: 0, max: 100 } } },
+          options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${A.inr(c.parsed.y)}` } } } },
         });
       }
     }

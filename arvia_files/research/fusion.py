@@ -136,10 +136,11 @@ def _polish_summary_with_ollama(
     ret_txt = "flat near current levels" if abs(price_return) < 0.05 else f"{price_return:+.1f}%"
     news_txt = f"{news_label} ({news_count} headlines)" if news_count else "no recent news"
     prompt = (
-        f"Rewrite these stock research facts into exactly 2 short, clear, jargon-free sentences for an investor. "
-        f"Do not give buy/sell advice, do not mention '0%' or 'pp', and use Indian Rupee symbol ₹.\n"
-        f"Stock: {company} ({sym}), Horizon: {horizon} trading days, Verdict: {view}, "
-        f"Chance of gain: {100 * p_fused:.0f}%, Model agreement: {agreement:.0f}%, "
+        f"Rewrite these stock prediction facts into exactly 2 short, clear sentences for an everyday investor. "
+        f"Clearly state the prediction, the confidence level, and the likely ₹ price range. "
+        f"Do not give buy/sell advice and do not use technical jargon.\n"
+        f"Stock: {company} ({sym}), Horizon: {horizon} trading days, Prediction: {view}, "
+        f"Confidence: {100 * p_fused:.0f}%, Model agreement: {agreement:.0f}%, "
         f"Expected move: {ret_txt}, Likely 80% range: ₹{lo:,.0f} to ₹{hi:,.0f}, "
         f"Annual volatility: {vol_annual:.0f}%, News mood: {news_txt}."
     )
@@ -376,9 +377,9 @@ def build_brief(symbol: str, horizon: int = 20, include_news: bool = True) -> di
         else f"Central estimate is ₹{center:,.0f} ({exp_ret_val:+.1f}%)"
     )
     fallback_summary = (
-        f"Over the next {horizon} trading days, {company_name(sym)} ({sym}) shows {signal_label.lower()} "
-        f"({100 * p_fused:.0f}% chance of a higher close, {ens['agreement']:.0f}% model agreement). "
-        f"{move_txt}, with a typical 80% range of ₹{lo:,.0f} – ₹{hi:,.0f}."
+        f"ARVIA's {horizon}-day prediction for {company_name(sym)} ({sym}) is a {signal_label.lower()} "
+        f"with {100 * p_fused:.0f}% model confidence ({ens['agreement']:.0f}% model agreement). "
+        f"{move_txt}, with a likely 80% range of ₹{lo:,.0f} – ₹{hi:,.0f}."
     )
     summary, summary_source = _polish_summary_with_ollama(
         sym=sym,

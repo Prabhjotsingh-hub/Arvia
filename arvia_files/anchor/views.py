@@ -29,8 +29,10 @@ raw number or draw markdown tables.
 Hard rules:
 1. Use ONLY the facts in ARVIA DATA below. Never invent prices, dates or figures.
 2. Never tell the user to buy, sell or hold, and never give personalised investment advice.
-3. Reply in 2 to 3 short, crisp plain-English sentences (under 60 words total) covering only the
-   main takeaway, confidence/conviction, and key risk — ideal for quick reading and voice.
+3. Reply in EXACTLY 3 short markdown bullets (under 45 words total, no intro or outro):
+- **Prediction:** <direction and target ₹ price>
+- **Confidence:** <high/moderate/low confidence and score>
+- **Range / Risk:** <likely ₹ range and key risk>
 4. All prices are Indian NSE stocks in Indian Rupees (₹ / INR). ALWAYS use ₹ (e.g., ₹1,350) and NEVER use $ or USD.
 """
 
@@ -194,16 +196,15 @@ def offline_answer(question: str, ctx: dict) -> str:
         for s in ctx["stocks"][:2]:
             f20 = s["forecasts"].get("20d", {})
             if f20:
-                conv = "high conviction" if f20["high_conviction"] else "low hold-out edge"
+                conv = "High" if f20["high_conviction"] else "Moderate/Low"
                 sent = s.get("sentiment", {})
-                sent_txt = f" News mood is {sent['label']} ({sent['count']} headlines)." if sent.get("count") else ""
+                sent_txt = f" · News: {sent['label']}" if sent.get("count") else ""
                 parts.append(
-                    f"{s['symbol']} has a {f20['signal_label'].lower()} "
-                    f"(fused score {f20['gauge_pct']}/100, {conv}) over 20 days, "
-                    f"with a likely ₹{f20['price_low']:,.0f}–₹{f20['price_high']:,.0f} range.{sent_txt}"
+                    f"- **Prediction ({s['symbol']}):** {f20['signal_label']} toward ₹{f20['central_price']:,.0f} (20D)\n"
+                    f"- **Confidence:** {conv} ({f20['gauge_pct']}/100){sent_txt}\n"
+                    f"- **Range / Risk:** ₹{f20['price_low']:,.0f}–₹{f20['price_high']:,.0f} (educational only)"
                 )
-        parts.append("Check the visual summary above for 5D/20D/60D odds and risk (educational only).")
-        return " ".join(parts)
+        return "\n".join(parts)
     if ctx["market"]:
         return f"{ctx['market']['headline']} Ask about any tracked NSE stock for a quick visual forecast."
     return "Market data is unavailable right now — please try again shortly."
@@ -240,7 +241,7 @@ def chat_api(request):
     ctx = build_context(question, data.get("symbol"), history_len=len(all_msgs))
     model = data.get("model") or settings.OLLAMA_MODEL
     payload = {"model": model, "stream": True,
-               "options": {"temperature": 0.3},
+               "options": {"temperature": 0.2, "num_predict": 85},
                "messages": [{"role": "system", "content": SYSTEM_PROMPT + "\n" + context_text(ctx)}] + messages}
 
     def stream():
