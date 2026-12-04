@@ -61,4 +61,6 @@ flowchart TB
 - [02 · Data & ML Training Pipeline](file:///home/ani/projects/arvia_files/docs/02-data-and-training-pipeline.md)
 - [03 · Fusion Engine, Briefs & Correlation Map](file:///home/ani/projects/arvia_files/docs/03-fusion-and-research-engine.md)
 - [04 · Hana AI Anchor Architecture](file:///home/ani/projects/arvia_files/docs/04-hana-ai-anchor.md)
-- [05 · Web Application, Investor Tools & Deployment](file:///home/ani/projects/arvia_files/docs/05-web-app-and-investor-tools.md)
+- [05 · Web Application, Investor Tools & Deployment](file:///c:/Users/Hp/OneDrive/Desktop/Arvia/docs/05-web-app-and-investor-tools.md)
+- [06 · Forecasting Models: Architecture, Performance & Ensemble](file:///c:/Users/Hp/OneDrive/Desktop/Arvia/docs/06-models-performance-and-ensemble.md)
+- [07 · ML Evaluator Viva Defense & Technical Q&A Guide](file:///c:/Users/Hp/OneDrive/Desktop/Arvia/docs/07-ml-viva-defense-qa.md)
