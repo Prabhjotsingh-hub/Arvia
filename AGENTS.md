@@ -31,7 +31,7 @@ This repository contains **ARVIA**, a Django-based financial forecasting, market
 
 ## Common Commands
 
-Run commands from `/home/ani/projects/arvia_files/arvia_files`:
+Run commands from `/home/ani/projects/arvia/arvia_files`:
 
 ```bash
 # Install dependencies
